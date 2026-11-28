@@ -336,7 +336,7 @@ class AppProvider extends ChangeNotifier {
       return info;
     } catch (e) {
       _availableUpdate = AppUpdateInfo.error(
-        currentVersion: currentVersionOverride ?? '1.3.0',
+        currentVersion: currentVersionOverride ?? '1.4.0',
         message: 'Unable to check for updates: $e',
       );
       return _availableUpdate;

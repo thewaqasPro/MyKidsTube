@@ -158,7 +158,7 @@ class AppUpdateService {
         final packageInfo = await PackageInfo.fromPlatform();
         currentVersion = packageInfo.version;
       } catch (_) {
-        currentVersion = '1.3.0';
+        currentVersion = '1.4.0';
       }
     }
 

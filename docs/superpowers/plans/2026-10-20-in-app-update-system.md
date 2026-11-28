@@ -1,6 +1,6 @@
 # In-App Update System & Release v1.4.0 Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Provide an in-app "Check for Updates" feature in the Parent Center verifying against a public GitHub repository manifest/API, displaying release notes and direct APK download/install links, and publish a new app update (v1.4.0).
 
@@ -37,11 +37,11 @@
 - Consumes: None
 - Produces: `version.json` schema: `{ "version": String, "versionCode": int, "releaseTitle": String, "releaseNotes": String, "apkDownloadUrl": String, "downloadPageUrl": String }`
 
-- [ ] **Step 1: Write the failing test for version manifest validation**
-- [ ] **Step 2: Run test to verify it fails**
-- [ ] **Step 3: Add `url_launcher: ^6.3.3` and `package_info_plus: ^9.0.1` to `apps/mobile/pubspec.yaml` and create `version.json` in root**
-- [ ] **Step 4: Run test to verify it passes**
-- [ ] **Step 5: Commit**
+- [x] **Step 1: Write the failing test for version manifest validation**
+- [x] **Step 2: Run test to verify it fails**
+- [x] **Step 3: Add `url_launcher: ^6.3.3` and `package_info_plus: ^9.0.1` to `apps/mobile/pubspec.yaml` and create `version.json` in root**
+- [x] **Step 4: Run test to verify it passes**
+- [x] **Step 5: Commit**
 
 ---
 
@@ -56,11 +56,11 @@
 - Consumes: `version.json` format, GitHub Releases REST API JSON
 - Produces: `AppUpdateService.checkForUpdate({String? currentVersionOverride}) -> Future<AppUpdateInfo>`, `AppUpdateService.compareSemver(String current, String latest) -> int`
 
-- [ ] **Step 1: Write unit tests covering semver comparison (greater, equal, smaller, with/without 'v') and mock JSON manifest parsing**
-- [ ] **Step 2: Run test to verify it fails**
-- [ ] **Step 3: Implement `AppUpdateInfo` model and `AppUpdateService`**
-- [ ] **Step 4: Run test to verify it passes**
-- [ ] **Step 5: Commit**
+- [x] **Step 1: Write unit tests covering semver comparison (greater, equal, smaller, with/without 'v') and mock JSON manifest parsing**
+- [x] **Step 2: Run test to verify it fails**
+- [x] **Step 3: Implement `AppUpdateInfo` model and `AppUpdateService`**
+- [x] **Step 4: Run test to verify it passes**
+- [x] **Step 5: Commit**
 
 ---
 
@@ -74,11 +74,11 @@
 - Consumes: `AppUpdateService`
 - Produces: `AppProvider.checkForUpdate({bool manual = false}) -> Future<AppUpdateInfo?>`, `AppProvider.availableUpdate` getter
 
-- [ ] **Step 1: Write test verifying AppProvider triggers update check and exposes update state**
-- [ ] **Step 2: Run test to verify it fails**
-- [ ] **Step 3: Implement update methods in `AppProvider`**
-- [ ] **Step 4: Run test to verify it passes**
-- [ ] **Step 5: Commit**
+- [x] **Step 1: Write test verifying AppProvider triggers update check and exposes update state**
+- [x] **Step 2: Run test to verify it fails**
+- [x] **Step 3: Implement update methods in `AppProvider`**
+- [x] **Step 4: Run test to verify it passes**
+- [x] **Step 5: Commit**
 
 ---
 
@@ -93,11 +93,11 @@
 - Consumes: `AppUpdateInfo`, `AppProvider.checkForUpdate`
 - Produces: `AppUpdateDialog.show(BuildContext, AppUpdateInfo)`, interactive card in `ParentDashboardScreen`
 
-- [ ] **Step 1: Write widget test verifying "Check for Updates" button and dialog presentation**
-- [ ] **Step 2: Run test to verify it fails**
-- [ ] **Step 3: Implement `AppUpdateDialog` and update `_buildSettingsTab` in `ParentDashboardScreen`**
-- [ ] **Step 4: Run test to verify it passes**
-- [ ] **Step 5: Commit**
+- [x] **Step 1: Write widget test verifying "Check for Updates" button and dialog presentation**
+- [x] **Step 2: Run test to verify it fails**
+- [x] **Step 3: Implement `AppUpdateDialog` and update `_buildSettingsTab` in `ParentDashboardScreen`**
+- [x] **Step 4: Run test to verify it passes**
+- [x] **Step 5: Commit**
 
 ---
 
@@ -113,7 +113,7 @@
 - Consumes: All completed features in v1.4.0
 - Produces: Git tag `v1.4.0`, updated docs, release-ready repo
 
-- [ ] **Step 1: Update version in `pubspec.yaml` to `1.4.0+4` and update `version.json`**
-- [ ] **Step 2: Update `README.md` with new features in v1.4.0**
-- [ ] **Step 3: Run full static analysis `flutter analyze` and tests**
-- [ ] **Step 4: Commit and push changes, create git tag `v1.4.0`**
+- [x] **Step 1: Update version in `pubspec.yaml` to `1.4.0+4` and update `version.json`**
+- [x] **Step 2: Update `README.md` with new features in v1.4.0**
+- [x] **Step 3: Run full static analysis `flutter analyze` and tests**
+- [x] **Step 4: Commit and push changes, create git tag `v1.4.0`**

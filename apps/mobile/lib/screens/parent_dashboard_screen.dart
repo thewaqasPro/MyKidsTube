@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 import '../providers/app_provider.dart';
 import '../utils/format_utils.dart';
@@ -29,6 +30,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
   final List<int> _tabHistory = [];
   bool _isUsingDefaultPin = false;
   bool _isSyncingFreshVideos = false;
+  String _appVersion = '1.4.0';
 
   final List<String> _tabTitles = const [
     'Parent Command Center',
@@ -40,10 +42,22 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
   @override
   void initState() {
     super.initState();
+    _loadAppVersion();
     if (widget.isUsingDefaultPinOverride != null) {
       _isUsingDefaultPin = widget.isUsingDefaultPinOverride!;
     } else {
       _checkDefaultPin();
+    }
+  }
+
+  Future<void> _loadAppVersion() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      if (mounted && info.version.isNotEmpty) {
+        setState(() => _appVersion = info.version);
+      }
+    } catch (_) {
+      // Fallback to bundled release version in non-platform test environments.
     }
   }
 
@@ -804,6 +818,11 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
             },
           ),
 
+          const SizedBox(height: 12),
+
+          // App Updates & Version Card
+          _buildAppUpdateCard(context, provider),
+
           const SizedBox(height: 24),
 
           // About MyKidsTube Footer
@@ -819,9 +838,9 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                   child: const Icon(Icons.child_care_rounded, color: Colors.white54, size: 28),
                 ),
                 const SizedBox(height: 8),
-                const Text(
-                  'MyKidsTube v1.3.0',
-                  style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w700),
+                Text(
+                  'MyKidsTube v$_appVersion',
+                  style: const TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 2),
                 const Text(
