@@ -34,7 +34,37 @@ It offloads heavy video decoding to client devices while serving optimized MP4 f
 
 ## 🛠️ Deployment Instructions
 
-### 1. Docker Compose (Recommended)
+### 1. Dokploy (Traefik Compose — Recommended)
+Deploy `apps/server` cleanly behind Dokploy's built-in Traefik reverse proxy without port `80`/`443` conflicts:
+
+1. On your VPS host, create persistent media directories:
+   ```bash
+   sudo mkdir -p /opt/mykidstube/media/videos /opt/mykidstube/media/thumbs
+   sudo chmod -R 755 /opt/mykidstube/media
+   ```
+2. In **Dokploy**, create a new **Compose** service connected to this GitHub repository:
+   - **Compose Path:** `apps/server/docker-compose.dokploy.yml`
+3. In Dokploy **Environment Variables**, set:
+   ```env
+   CLEANUP_SECRET=<generate-a-long-random-hex-string>
+   MEDIA_VIDEOS_DIR=/opt/mykidstube/media/videos
+   MEDIA_THUMBS_DIR=/opt/mykidstube/media/thumbs
+   ```
+4. In Dokploy **Domains**, add your media domain (e.g. `kidsapi.yourdomain.com`):
+   - **Service Name:** `nginx`
+   - **Container Port:** `80`
+   - **HTTPS:** Enabled (`Let's Encrypt`)
+5. Deploy the service and verify `https://kidsapi.yourdomain.com/health` returns `200 OK`.
+6. In Cloudflare Workers (`apps/portal`), configure matching variables/secrets so the portal points to your Dokploy media domain:
+   ```bash
+   cd apps/portal
+   npx wrangler secret put VPS_CLEANUP_SECRET   # Must match Dokploy CLEANUP_SECRET
+   npx wrangler secret put VPS_API_URL          # e.g. https://kidsapi.yourdomain.com
+   npm run db:migrate:remote
+   npm run deploy
+   ```
+
+### 2. Standalone Docker Compose (Direct Port 80/443)
 ```bash
 cd apps/server
 

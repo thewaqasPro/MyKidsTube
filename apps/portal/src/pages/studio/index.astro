@@ -3,6 +3,7 @@ import '../../styles/global.css';
 import { StudioDashboard } from '../../components/StudioDashboard';
 import { getDatabase, getDbData, getStudioStats } from '../../lib/db';
 import { getAuthenticatedParent } from '../../lib/auth';
+import { ensureFamilyForUser } from '../../lib/familyContext';
 
 // Verify authentic server-side parent session (Better Auth or Legacy PIN)
 const auth = await getAuthenticatedParent(Astro);
@@ -10,8 +11,10 @@ if (!auth || auth.user?.role !== 'parent') {
   return Astro.redirect('/login?redirect=/studio');
 }
 
-const data = await getDbData(Astro);
-const stats = await getStudioStats(Astro);
+const db = await getDatabase(Astro);
+const familyId = db ? await ensureFamilyForUser(db, String(auth.user.id), auth.user.name) : 'default_family';
+const data = await getDbData(Astro, undefined, familyId);
+const stats = await getStudioStats(Astro, familyId);
 ---
 
 <!doctype html>

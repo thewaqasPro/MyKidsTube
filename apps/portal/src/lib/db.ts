@@ -1,6 +1,6 @@
 /**
  * Database Facade & Compatibility Layer
- * Delegates to Drizzle ORM domain repositories while preserving 100% backwards-compatibility.
+ * Delegates to Drizzle ORM domain repositories while supporting family-scoped multi-tenancy.
  */
 import type { Video, Category, ChildProfile } from '../types/video';
 import { API_BASE } from './constants';
@@ -9,7 +9,7 @@ import { getDrizzleDb } from '../db';
 import * as schema from '../db/schema';
 import { CatalogRepository, type UpsertVideoParams } from '../features/catalog/catalog.repository';
 import { isValidYoutubeHost, extractYoutubeId, getYoutubeMetadata } from '../shared/utils/youtube';
-import { desc, eq } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 
 export { isValidYoutubeHost, extractYoutubeId, getYoutubeMetadata };
 export const fetchYoutubeOembed = getYoutubeMetadata;
@@ -25,7 +25,11 @@ export async function getDatabase(context?: unknown): Promise<D1Database | null>
   return null;
 }
 
-export async function getDbData(context?: unknown, profileId?: string): Promise<{
+export async function getDbData(
+  context?: unknown,
+  profileId?: string,
+  familyId = 'default_family'
+): Promise<{
   source: string;
   videos: Video[];
   categories: Category[];
@@ -36,20 +40,24 @@ export async function getDbData(context?: unknown, profileId?: string): Promise<
   if (drizzleDb) {
     try {
       const [videos, categories, profileRows] = await Promise.all([
-        CatalogRepository.getVideosByProfile(drizzleDb, profileId),
-        CatalogRepository.getAllCategories(drizzleDb),
-        drizzleDb.select().from(schema.childProfiles),
+        CatalogRepository.getVideosByProfile(drizzleDb, profileId, familyId),
+        CatalogRepository.getAllCategories(drizzleDb, familyId),
+        drizzleDb
+          .select()
+          .from(schema.childProfiles)
+          .where(eq(schema.childProfiles.familyId, familyId)),
       ]);
 
       const profiles: ChildProfile[] = profileRows.map((p) => ({
         id: p.id,
-        family_id: p.familyId || '',
+        family_id: p.familyId || familyId,
         name: p.name,
         avatar_icon: p.avatarIcon || 'kid',
         age_bracket: p.ageBracket || 'all',
       }));
 
-      if (videos.length > 0) {
+      // If scoped to a non-default family, always return D1 directly (never leak default_family VPS fallback)
+      if (videos.length > 0 || familyId !== 'default_family') {
         return {
           source: 'cloudflare-d1',
           videos,
@@ -62,54 +70,69 @@ export async function getDbData(context?: unknown, profileId?: string): Promise<
     }
   }
 
-  // Fallback to VPS backend API if local D1 is unpopulated
-  try {
-    const catalogUrl = `${API_BASE}/api/v1/catalog${profileId ? `?profile_id=${encodeURIComponent(profileId)}` : ''}`;
-    const [catRes, profRes] = await Promise.all([
-      fetch(catalogUrl),
-      fetch(`${API_BASE}/api/v1/profiles`).catch(() => null),
-    ]);
+  // Fallback to VPS backend API ONLY for default_family when local D1 is unpopulated
+  if (familyId === 'default_family') {
+    try {
+      const catalogUrl = `${API_BASE}/api/v1/catalog${profileId ? `?profile_id=${encodeURIComponent(profileId)}` : ''}`;
+      const [catRes, profRes] = await Promise.all([
+        fetch(catalogUrl),
+        fetch(`${API_BASE}/api/v1/profiles`).catch(() => null),
+      ]);
 
-    let videos: Video[] = [];
-    let categories: Category[] = [];
-    let profiles: ChildProfile[] = [];
+      let videos: Video[] = [];
+      let categories: Category[] = [];
+      let profiles: ChildProfile[] = [];
 
-    if (catRes.ok) {
-      const catData = (await catRes.json()) as any;
-      videos = catData.all_videos || [];
-      categories = catData.sections?.map((s: any) => s.category) || [];
+      if (catRes.ok) {
+        const catData = (await catRes.json()) as any;
+        videos = catData.all_videos || [];
+        categories = catData.sections?.map((s: any) => s.category) || [];
+      }
+
+      if (profRes && profRes.ok) {
+        profiles = (await profRes.json()) as ChildProfile[];
+      }
+
+      return { source: 'backend-api', videos, categories, profiles };
+    } catch (e) {
+      console.error('Fallback fetch error:', e);
     }
-
-    if (profRes && profRes.ok) {
-      profiles = (await profRes.json()) as ChildProfile[];
-    }
-
-    return { source: 'backend-api', videos, categories, profiles };
-  } catch (e) {
-    console.error('Fallback fetch error:', e);
-    return { source: 'error', videos: [], categories: [], profiles: [] };
   }
+
+  return { source: 'cloudflare-d1', videos: [], categories: [], profiles: [] };
 }
 
-export async function getVideoById(id: string, context?: unknown): Promise<Video | null> {
+export async function getVideoById(
+  id: string,
+  context?: unknown,
+  familyId?: string
+): Promise<Video | null> {
   const drizzleDb = await getDrizzleDb(context);
   if (drizzleDb) {
-    const video = await CatalogRepository.getVideoById(drizzleDb, id);
+    const video = await CatalogRepository.getVideoById(drizzleDb, id, familyId);
     if (video) return video;
   }
 
-  const all = await getDbData(context);
+  const all = await getDbData(context, undefined, familyId || 'default_family');
   return all.videos.find((v) => v.id === id || v.youtube_id === id) || null;
 }
 
-export async function getPendingVideos(context?: unknown): Promise<Video[]> {
+export async function getPendingVideos(
+  context?: unknown,
+  familyId = 'default_family'
+): Promise<Video[]> {
   const drizzleDb = await getDrizzleDb(context);
   if (drizzleDb) {
     try {
       const rows = await drizzleDb
         .select()
         .from(schema.videos)
-        .where(eq(schema.videos.status, 'pending_download'))
+        .where(
+          and(
+            eq(schema.videos.status, 'pending_download'),
+            eq(schema.videos.familyId, familyId)
+          )
+        )
         .orderBy(desc(schema.videos.createdAt));
       return rows.map((r) => ({
         id: r.id,
@@ -123,6 +146,7 @@ export async function getPendingVideos(context?: unknown): Promise<Video[]> {
         channel_name: r.channelName ?? '',
         channel_icon: r.channelIcon ?? '',
         status: (r.status as any) ?? 'pending_download',
+        youtube_id: r.youtubeId ?? undefined,
         created_at: r.createdAt,
       }));
     } catch (e) {
@@ -130,7 +154,7 @@ export async function getPendingVideos(context?: unknown): Promise<Video[]> {
     }
   }
 
-  const all = await getDbData(context);
+  const all = await getDbData(context, undefined, familyId);
   return all.videos.filter((v) => v.status === 'pending_download');
 }
 
@@ -138,30 +162,32 @@ export async function recordWatchMetric(
   videoId: string,
   deviceId = 'kids_all',
   secondsWatched = 5,
-  context?: unknown
+  context?: unknown,
+  familyId = 'default_family'
 ): Promise<boolean> {
   const db = await getDatabase(context);
   if (!db) return false;
 
   try {
-    const exists = await db
-      .prepare('SELECT id FROM videos WHERE id = ? OR youtube_id = ? LIMIT 1')
-      .bind(videoId, videoId)
+    const exists: any = await db
+      .prepare('SELECT id FROM videos WHERE family_id = ? AND (id = ? OR youtube_id = ?) LIMIT 1')
+      .bind(familyId, videoId, videoId)
       .first();
 
     if (!exists) return false;
 
+    const resolvedVideoId = String(exists.id);
     const clampedSeconds = Math.max(0, Math.min(86400, Math.floor(secondsWatched)));
     await db
       .prepare('UPDATE videos SET views = views + 1, watch_seconds = watch_seconds + ? WHERE id = ?')
-      .bind(clampedSeconds, videoId)
+      .bind(clampedSeconds, resolvedVideoId)
       .run();
 
     await db
       .prepare(
-        'INSERT INTO watch_events (device_id, video_id, seconds_watched, watched_at) VALUES (?, ?, ?, datetime("now"))'
+        'INSERT INTO watch_events (id, family_id, device_id, video_id, seconds_watched, event_at) VALUES (?, ?, ?, ?, ?, ?)'
       )
-      .bind(deviceId, videoId, clampedSeconds)
+      .bind('ev_' + crypto.randomUUID(), familyId, deviceId, resolvedVideoId, clampedSeconds, new Date().toISOString())
       .run();
 
     return true;
@@ -171,17 +197,21 @@ export async function recordWatchMetric(
   }
 }
 
-export async function getStudioStats(context?: unknown) {
+export async function getStudioStats(context?: unknown, familyId = 'default_family') {
   const drizzleDb = await getDrizzleDb(context);
   if (!drizzleDb) return null;
 
   try {
-    const stats = await CatalogRepository.getStudioStorageStats(drizzleDb);
+    const stats = await CatalogRepository.getStudioStorageStats(drizzleDb, familyId);
     const [profiles, topVideos] = await Promise.all([
-      drizzleDb.select().from(schema.childProfiles),
+      drizzleDb
+        .select()
+        .from(schema.childProfiles)
+        .where(eq(schema.childProfiles.familyId, familyId)),
       drizzleDb
         .select()
         .from(schema.videos)
+        .where(eq(schema.videos.familyId, familyId))
         .orderBy(desc(schema.videos.views))
         .limit(5),
     ]);
@@ -195,7 +225,7 @@ export async function getStudioStats(context?: unknown) {
       storage_used_bytes: stats.storageUsedBytes,
       profiles: profiles.map((p) => ({
         id: p.id,
-        family_id: p.familyId || '',
+        family_id: p.familyId || familyId,
         name: p.name,
         avatar_icon: p.avatarIcon || 'kid',
         age_bracket: p.ageBracket || 'all',
@@ -219,9 +249,14 @@ export async function getStudioStats(context?: unknown) {
   }
 }
 
-export async function upsertVideo(db: any, params: UpsertVideoParams): Promise<void> {
-  const drizzleDb = await getDrizzleDb();
+export async function upsertVideo(
+  db: any,
+  params: UpsertVideoParams,
+  context?: unknown
+): Promise<string | null> {
+  const drizzleDb = await getDrizzleDb(context);
   if (drizzleDb) {
-    await CatalogRepository.upsertVideo(drizzleDb, params);
+    return CatalogRepository.upsertVideo(drizzleDb, params);
   }
+  return null;
 }

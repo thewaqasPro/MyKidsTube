@@ -30,6 +30,12 @@ enum AppOrientationMode {
   landscape,
 }
 
+enum AccountMode {
+  standalone,
+  kidPaired,
+  parentRemote,
+}
+
 class AppProvider extends ChangeNotifier {
   final DatabaseService _db;
   final VpsApiService _api;
@@ -115,6 +121,30 @@ class AppProvider extends ChangeNotifier {
   AppUpdateService _updateService = AppUpdateService();
   AppUpdateInfo? _availableUpdate;
   bool _isCheckingForUpdate = false;
+
+  // Parent Cloud Account & Remote Sync State
+  AccountMode _accountMode = AccountMode.standalone;
+  String? _parentEmail;
+  String? _parentName;
+  String? _remoteFamilyName;
+  String? _deviceId;
+  List<Map<String, dynamic>> _remoteDevices = [];
+  bool _isRemotePaused = false;
+  String _remoteLockMessage = '';
+  int? _cloudSyncVersion;
+  Timer? _cloudSyncTimer;
+
+  String? get deviceId => _deviceId;
+
+  AccountMode get accountMode => _accountMode;
+  bool get isParentRemoteMode => _accountMode == AccountMode.parentRemote;
+  String? get parentEmail => _parentEmail;
+  String? get parentName => _parentName;
+  String? get remoteFamilyName => _remoteFamilyName;
+  List<Map<String, dynamic>> get remoteDevices => List.unmodifiable(_remoteDevices);
+  bool get isRemotePaused => _isRemotePaused;
+  String get remoteLockMessage => _remoteLockMessage;
+  int? get cloudSyncVersion => _cloudSyncVersion;
 
   bool get skipIntroLongVideos => _skipIntroLongVideos;
   bool get skipIntroShorts => _skipIntroShorts;
@@ -266,6 +296,7 @@ class AppProvider extends ChangeNotifier {
   @override
   void dispose() {
     _retryTimer?.cancel();
+    _cloudSyncTimer?.cancel();
     super.dispose();
   }
 
@@ -282,6 +313,9 @@ class AppProvider extends ChangeNotifier {
     try {
       await _db.setAutoplayEnabled(enabled);
     } catch (_) {}
+    if (isParentRemoteMode) {
+      unawaited(_api.updateRemoteSettings(_vpsUrl, {'autoplay_enabled': enabled}));
+    }
   }
 
   Future<void> setAutoplaySessionLimitMinutes(int minutes) async {
@@ -290,6 +324,9 @@ class AppProvider extends ChangeNotifier {
     try {
       await _db.setAutoplaySessionLimitMinutes(minutes);
     } catch (_) {}
+    if (isParentRemoteMode) {
+      unawaited(_api.updateRemoteSettings(_vpsUrl, {'daily_limit_minutes': minutes}));
+    }
   }
 
   Future<void> setSkipIntroLongVideos(bool enabled) async {
@@ -298,6 +335,9 @@ class AppProvider extends ChangeNotifier {
     try {
       await _db.setSkipIntroLongVideosEnabled(enabled);
     } catch (_) {}
+    if (isParentRemoteMode) {
+      unawaited(_api.updateRemoteSettings(_vpsUrl, {'skip_intro_long_videos': enabled}));
+    }
   }
 
   Future<void> setSkipIntroShorts(bool enabled) async {
@@ -306,6 +346,9 @@ class AppProvider extends ChangeNotifier {
     try {
       await _db.setSkipIntroShortsEnabled(enabled);
     } catch (_) {}
+    if (isParentRemoteMode) {
+      unawaited(_api.updateRemoteSettings(_vpsUrl, {'skip_intro_shorts': enabled}));
+    }
   }
 
   Future<void> setSkipIntroSeconds(int seconds) async {
@@ -314,6 +357,9 @@ class AppProvider extends ChangeNotifier {
     try {
       await _db.setSkipIntroSeconds(seconds);
     } catch (_) {}
+    if (isParentRemoteMode) {
+      unawaited(_api.updateRemoteSettings(_vpsUrl, {'skip_intro_seconds': seconds}));
+    }
   }
 
   @visibleForTesting
@@ -474,15 +520,40 @@ class AppProvider extends ChangeNotifier {
       // 2. Initialize PIN security in secure storage
       await _initPinSecurity();
 
-      // 3. Load device auth token from secure storage
-      final savedToken = await _secureStorage.read(key: 'device_auth_token');
-      if (savedToken != null && savedToken.isNotEmpty) {
-        _api.setAuthToken(savedToken);
+      // 3. Load account mode & auth tokens from secure storage
+      String? savedAccountMode;
+      try {
+        savedAccountMode = await _db.getSetting('account_mode');
+        _parentEmail = await _db.getSetting('parent_email');
+        _parentName = await _db.getSetting('parent_name');
+        _remoteFamilyName = await _db.getSetting('remote_family_name');
+      } catch (_) {}
+
+      if (savedAccountMode == 'parentRemote') {
+        final parentToken = await _secureStorage.read(key: 'parent_auth_token');
+        if (parentToken != null && parentToken.isNotEmpty) {
+          _accountMode = AccountMode.parentRemote;
+          _api.setAuthToken(parentToken);
+        }
+      }
+
+      if (_accountMode != AccountMode.parentRemote) {
+        final savedToken = await _secureStorage.read(key: 'device_auth_token');
+        if (savedToken != null && savedToken.isNotEmpty) {
+          _api.setAuthToken(savedToken);
+        }
       }
 
       try {
         final pairedSetting = await _db.getSetting('is_device_paired');
         _isDevicePaired = pairedSetting == 'true';
+        final savedDeviceId = await _db.getSetting('device_id');
+        if (savedDeviceId != null && savedDeviceId.isNotEmpty) {
+          _deviceId = savedDeviceId;
+        }
+        if (_accountMode != AccountMode.parentRemote && _isDevicePaired) {
+          _accountMode = AccountMode.kidPaired;
+        }
 
         final savedProfileId = await _db.getSetting('current_profile_id');
         final savedProfileName = await _db.getSetting('current_profile_name');
@@ -535,7 +606,14 @@ class AppProvider extends ChangeNotifier {
 
     // 5. Background sync with Edge API
     try {
-      await syncCatalog();
+      if (_accountMode == AccountMode.parentRemote) {
+        await refreshParentOverview();
+      } else if (_isDevicePaired) {
+        await syncFromCloud(force: true);
+        _startCloudSyncTimer();
+      } else {
+        await syncCatalog();
+      }
     } catch (_) {}
   }
 
@@ -555,9 +633,13 @@ class AppProvider extends ChangeNotifier {
       _favoriteVideoIds = await _db.getFavoriteIds(profileId: currentProfileId);
       _cachedBytes = await _downloader.getTotalCachedBytes();
       _availableProfiles = await _db.getAllLocalProfiles();
-      _followedChannels = await _db.getFollowedChannels();
-      final autoRotate = await _db.getSetting('auto_rotate_catalog');
-      _autoRotateCatalog = autoRotate != 'false';
+      try {
+        _followedChannels = await _db.getFollowedChannels();
+      } catch (_) {}
+      try {
+        final autoRotate = await _db.getSetting('auto_rotate_catalog');
+        _autoRotateCatalog = autoRotate != 'false';
+      } catch (_) {}
       try {
         _skipIntroLongVideos = await _db.getSkipIntroLongVideosEnabled();
         _skipIntroShorts = await _db.getSkipIntroShortsEnabled();
@@ -576,7 +658,9 @@ class AppProvider extends ChangeNotifier {
         final analytics = await _db.getWatchAnalytics(profileId: _activeProfile?.id);
         _todayWatchSeconds = (analytics['today_seconds'] as num?)?.toInt() ?? 0;
       } catch (_) {}
-      await _loadWatchMetrics();
+      try {
+        await _loadWatchMetrics();
+      } catch (_) {}
     } catch (e) {
       // Corrupt DB file recovery: backup corrupt DB file and recreate fresh DB
       try {
@@ -772,12 +856,20 @@ class AppProvider extends ChangeNotifier {
     if (res != null) {
       if (res['status'] == 'paired') {
         _isDevicePaired = true;
+        _accountMode = AccountMode.kidPaired;
         await _db.setSetting('is_device_paired', 'true');
+        await _db.setSetting('account_mode', 'kidPaired');
 
         final token = res['auth_token'] as String?;
         if (token != null && token.isNotEmpty) {
           await _secureStorage.write(key: 'device_auth_token', value: token);
           _api.setAuthToken(token);
+        }
+
+        final pairedDeviceId = res['device_id']?.toString();
+        if (pairedDeviceId != null && pairedDeviceId.isNotEmpty) {
+          _deviceId = pairedDeviceId;
+          await _db.setSetting('device_id', pairedDeviceId);
         }
 
         if (res['profile'] != null) {
@@ -792,7 +884,8 @@ class AppProvider extends ChangeNotifier {
         }
 
         notifyListeners();
-        await syncCatalog();
+        await syncFromCloud(force: true);
+        _startCloudSyncTimer();
         return 'paired';
       } else if (res['status'] == 'expired') {
         return 'expired';
@@ -937,6 +1030,17 @@ class AppProvider extends ChangeNotifier {
     await _db.upsertVideo(video, profileId: _activeProfile?.id);
     await _loadFromLocalDb();
     notifyListeners();
+
+    if (isParentRemoteMode) {
+      unawaited(
+        _api.ingestUrl(
+          _vpsUrl,
+          video.sourceUrl.isNotEmpty ? video.sourceUrl : 'https://www.youtube.com/watch?v=${video.effectiveYoutubeId}',
+          categoryId: video.categoryId,
+          allowedProfileIds: _activeProfile != null ? [_activeProfile!.id] : null,
+        ),
+      );
+    }
   }
 
   /// Bulk adds multiple YouTube videos directly to local library in a single transaction
@@ -948,6 +1052,28 @@ class AppProvider extends ChangeNotifier {
     }
     await _loadFromLocalDb();
     notifyListeners();
+
+    if (isParentRemoteMode && videos.isNotEmpty) {
+      final items = videos
+          .map((v) => {
+                'id': v.effectiveYoutubeId,
+                'title': v.title,
+                'channel_name': v.channelName ?? 'YouTube Kids',
+                'thumbnail_url': v.thumbnailUrl,
+                'youtube_url': v.sourceUrl.isNotEmpty
+                    ? v.sourceUrl
+                    : 'https://www.youtube.com/watch?v=${v.effectiveYoutubeId}',
+              })
+          .toList();
+      unawaited(
+        _api.batchAddCloudVideos(
+          _vpsUrl,
+          items,
+          categoryId: videos.first.categoryId,
+          allowedProfileIds: _activeProfile != null ? [_activeProfile!.id] : null,
+        ),
+      );
+    }
   }
 
   // --- Catalog Cap & Auto-Rotation API ---
@@ -1231,13 +1357,14 @@ class AppProvider extends ChangeNotifier {
     //   "watched_at": <int>
     // }
     //
-    // Note: profile_name is explicitly STRIPPED to safeguard child PII.
-    final pairingToken = await _secureStorage.read(key: 'device_auth_token') ?? _pairingCode ?? 'unpaired';
+    // Note: profile_name is explicitly STRIPPED and we NEVER transmit the secret device_auth_token.
+    final resolvedDeviceId =
+        (_deviceId != null && _deviceId!.isNotEmpty) ? _deviceId! : (_pairingCode ?? 'unpaired');
     final sanitizedEvents = unsynced.map((event) {
       final sanitized = Map<String, dynamic>.from(event);
       sanitized.remove('profile_name');
       sanitized.remove('is_synced');
-      sanitized['device_id'] = pairingToken;
+      sanitized['device_id'] = resolvedDeviceId;
       return sanitized;
     }).toList();
 
@@ -1280,5 +1407,406 @@ class AppProvider extends ChangeNotifier {
     _isServerOnline = latency != null;
     notifyListeners();
     return latency;
+  }
+
+  // =========================================================================
+  // Parent Cloud Account Auth, Remote Management & Kid Device Delta Sync
+  // =========================================================================
+
+  void _startCloudSyncTimer() {
+    _cloudSyncTimer?.cancel();
+    if (!_isDevicePaired || _accountMode == AccountMode.parentRemote) return;
+    _cloudSyncTimer = Timer.periodic(const Duration(seconds: 45), (_) {
+      syncFromCloud();
+    });
+  }
+
+  Future<Map<String, dynamic>> signUpParentAccount({
+    required String name,
+    required String email,
+    required String password,
+    String? serverUrl,
+  }) async {
+    if (serverUrl != null && serverUrl.trim().isNotEmpty) {
+      _vpsUrl = serverUrl.trim();
+      try {
+        await _db.setSetting('vps_url', _vpsUrl);
+      } catch (_) {}
+    }
+
+    final res = await _api.signUpParent(_vpsUrl, name: name, email: email, password: password);
+    if (res['success'] == true) {
+      final token = res['token'] as String?;
+      final user = res['user'] as Map<String, dynamic>?;
+      await _activateParentSession(
+        token: token,
+        email: (user?['email'] ?? email).toString(),
+        name: (user?['name'] ?? name).toString(),
+      );
+    }
+    return res;
+  }
+
+  Future<Map<String, dynamic>> signInParentAccount({
+    required String email,
+    required String password,
+    String? serverUrl,
+  }) async {
+    if (serverUrl != null && serverUrl.trim().isNotEmpty) {
+      _vpsUrl = serverUrl.trim();
+      try {
+        await _db.setSetting('vps_url', _vpsUrl);
+      } catch (_) {}
+    }
+
+    final res = await _api.signInParent(_vpsUrl, email: email, password: password);
+    if (res['success'] == true) {
+      final token = res['token'] as String?;
+      final user = res['user'] as Map<String, dynamic>?;
+      await _activateParentSession(
+        token: token,
+        email: (user?['email'] ?? email).toString(),
+        name: (user?['name'] ?? '').toString(),
+      );
+    }
+    return res;
+  }
+
+  Future<void> _activateParentSession({
+    required String? token,
+    required String email,
+    required String name,
+  }) async {
+    _cloudSyncTimer?.cancel();
+    _accountMode = AccountMode.parentRemote;
+    _parentEmail = email;
+    _parentName = name;
+    _isServerOnline = true;
+
+    if (token != null && token.isNotEmpty) {
+      _api.setAuthToken(token);
+      try {
+        await _secureStorage.write(key: 'parent_auth_token', value: token);
+      } catch (_) {}
+    }
+
+    try {
+      await _db.setSetting('account_mode', 'parentRemote');
+      await _db.setSetting('parent_email', email);
+      await _db.setSetting('parent_name', name);
+    } catch (_) {}
+
+    notifyListeners();
+    await refreshParentOverview();
+  }
+
+  Future<void> signOutParentAccount() async {
+    await _api.signOutParent(_vpsUrl);
+    _accountMode = _isDevicePaired ? AccountMode.kidPaired : AccountMode.standalone;
+    _parentEmail = null;
+    _parentName = null;
+    _remoteFamilyName = null;
+    _remoteDevices = [];
+
+    try {
+      await _secureStorage.delete(key: 'parent_auth_token');
+      await _db.setSetting('account_mode', _accountMode.name);
+      await _db.setSetting('parent_email', '');
+      await _db.setSetting('parent_name', '');
+      await _db.setSetting('remote_family_name', '');
+    } catch (_) {}
+
+    if (_isDevicePaired) {
+      final devToken = await _secureStorage.read(key: 'device_auth_token').catchError((_) => null);
+      _api.setAuthToken(devToken);
+      _startCloudSyncTimer();
+    } else {
+      _api.setAuthToken(null);
+    }
+    notifyListeners();
+  }
+
+  Future<bool> refreshParentOverview() async {
+    if (!isParentRemoteMode) return false;
+    final overview = await _api.fetchParentOverview(_vpsUrl);
+    if (overview == null) return false;
+
+    _isServerOnline = true;
+    final family = overview['family'] as Map<String, dynamic>?;
+    if (family != null && family['name'] != null) {
+      _remoteFamilyName = family['name'].toString();
+      try {
+        await _db.setSetting('remote_family_name', _remoteFamilyName!);
+      } catch (_) {}
+    }
+
+    if (overview['settings'] is Map<String, dynamic>) {
+      await _applyRemoteSettingsMap(overview['settings'] as Map<String, dynamic>);
+    }
+
+    if (overview['devices'] is List) {
+      _remoteDevices = (overview['devices'] as List)
+          .whereType<Map>()
+          .map((d) => Map<String, dynamic>.from(d))
+          .toList();
+    }
+
+    if (overview['profiles'] is List) {
+      for (final rawP in (overview['profiles'] as List)) {
+        if (rawP is Map<String, dynamic>) {
+          final p = ChildProfile.fromMap(rawP);
+          if (p != null) await _db.upsertLocalProfile(p);
+        }
+      }
+      _availableProfiles = await _db.getAllLocalProfiles();
+      if (_availableProfiles.isNotEmpty &&
+          (_activeProfile == null || !_availableProfiles.any((p) => p.id == _activeProfile!.id))) {
+        _activeProfile = _availableProfiles.first;
+      }
+    }
+
+    if (overview['videos'] is List) {
+      final cats = <CategoryItem>[];
+      if (overview['categories'] is List) {
+        for (final c in (overview['categories'] as List)) {
+          if (c is Map<String, dynamic> && c['id'] != null) {
+            cats.add(CategoryItem(
+              id: c['id'].toString(),
+              name: (c['name'] ?? 'Category').toString(),
+              icon: (c['icon'] ?? 'category').toString(),
+              displayOrder: (c['display_order'] as num?)?.toInt() ?? 0,
+            ));
+          }
+        }
+      }
+      final videos = <VideoItem>[];
+      final targetProfileId = _activeProfile?.id ?? 'kids_all';
+      for (final vJson in (overview['videos'] as List)) {
+        if (vJson is Map<String, dynamic>) {
+          final v = VideoItem.fromApi(vJson, profileId: targetProfileId);
+          if (v != null) videos.add(v);
+        }
+      }
+      if (videos.isNotEmpty) {
+        await _db.batchUpsertCatalog(cats, videos, profileId: targetProfileId);
+      }
+      await _loadFromLocalDb();
+    }
+
+    notifyListeners();
+    return true;
+  }
+
+  Future<Map<String, dynamic>> pairKidDeviceFromParent({
+    required String pairingCode,
+    String? profileId,
+    String? deviceName,
+  }) async {
+    final res = await _api.pairKidDevice(
+      _vpsUrl,
+      pairingCode: pairingCode,
+      profileId: profileId,
+      deviceName: deviceName,
+    );
+    if (res['success'] == true) {
+      await refreshParentOverview();
+    }
+    return res;
+  }
+
+  Future<bool> unpairKidDeviceFromParent(String deviceId) async {
+    final ok = await _api.unpairKidDevice(_vpsUrl, deviceId);
+    if (ok) {
+      _remoteDevices.removeWhere((d) => d['id'] == deviceId);
+      notifyListeners();
+    }
+    return ok;
+  }
+
+  Future<bool> setRemotePaused(bool paused, {String? message}) async {
+    _isRemotePaused = paused;
+    if (message != null) _remoteLockMessage = message;
+    notifyListeners();
+
+    if (!isParentRemoteMode) return true;
+    final res = await _api.updateRemoteSettings(_vpsUrl, {
+      'remote_paused': paused,
+      if (message != null) 'remote_lock_message': message,
+    });
+    return res != null && res['success'] == true;
+  }
+
+  Future<ChildProfile?> createRemoteChildProfile({
+    required String name,
+    String avatarIcon = 'bear',
+    String ageBracket = 'all',
+  }) async {
+    if (!isParentRemoteMode) {
+      final local = ChildProfile(
+        id: 'prof_${DateTime.now().millisecondsSinceEpoch}',
+        name: name.trim(),
+        avatarIcon: avatarIcon,
+        ageBracket: ageBracket,
+      );
+      await addLocalProfile(local);
+      return local;
+    }
+
+    final res = await _api.createRemoteProfile(
+      _vpsUrl,
+      name: name.trim(),
+      avatarIcon: avatarIcon,
+      ageBracket: ageBracket,
+    );
+    if (res != null && res['profile'] is Map<String, dynamic>) {
+      final created = ChildProfile.fromMap(res['profile'] as Map<String, dynamic>);
+      if (created != null) {
+        await addLocalProfile(created);
+        return created;
+      }
+    }
+    return null;
+  }
+
+  Future<bool> deleteRemoteChildProfile(String profileId) async {
+    if (isParentRemoteMode) {
+      final ok = await _api.deleteRemoteProfile(_vpsUrl, profileId);
+      if (!ok) return false;
+    }
+    await deleteLocalProfile(profileId);
+    return true;
+  }
+
+  Future<void> _applyRemoteSettingsMap(Map<String, dynamic> settings) async {
+    _cloudSyncVersion = (settings['sync_version'] as num?)?.toInt() ?? _cloudSyncVersion;
+
+    if (settings['daily_limit_minutes'] != null) {
+      _autoplaySessionLimitMinutes = (settings['daily_limit_minutes'] as num).toInt();
+      try { await _db.setAutoplaySessionLimitMinutes(_autoplaySessionLimitMinutes); } catch (_) {}
+    }
+    if (settings['autoplay_enabled'] != null) {
+      _autoplayEnabled = settings['autoplay_enabled'] == true || settings['autoplay_enabled'] == 1;
+      try { await _db.setAutoplayEnabled(_autoplayEnabled); } catch (_) {}
+    }
+    if (settings['skip_intro_long_videos'] != null) {
+      _skipIntroLongVideos = settings['skip_intro_long_videos'] == true || settings['skip_intro_long_videos'] == 1;
+      try { await _db.setSkipIntroLongVideosEnabled(_skipIntroLongVideos); } catch (_) {}
+    }
+    if (settings['skip_intro_shorts'] != null) {
+      _skipIntroShorts = settings['skip_intro_shorts'] == true || settings['skip_intro_shorts'] == 1;
+      try { await _db.setSkipIntroShortsEnabled(_skipIntroShorts); } catch (_) {}
+    }
+    if (settings['skip_intro_seconds'] != null) {
+      _skipIntroSeconds = (settings['skip_intro_seconds'] as num).toInt();
+      try { await _db.setSkipIntroSeconds(_skipIntroSeconds); } catch (_) {}
+    }
+    if (settings['remote_paused'] != null) {
+      _isRemotePaused = settings['remote_paused'] == true || settings['remote_paused'] == 1;
+    }
+    if (settings['remote_lock_message'] != null) {
+      _remoteLockMessage = settings['remote_lock_message'].toString();
+    }
+  }
+
+  /// Syncs a paired kid device against GET /api/v1/sync using version-stamped delta checks.
+  Future<void> syncFromCloud({bool force = false}) async {
+    if (!_isDevicePaired || _accountMode == AccountMode.parentRemote) {
+      await syncCatalog();
+      return;
+    }
+
+    final syncRes = await _api.fetchCloudSync(
+      _vpsUrl,
+      sinceVersion: force ? null : _cloudSyncVersion,
+      profileId: _activeProfile?.id,
+    );
+
+    if (syncRes == null) {
+      await syncCatalog();
+      return;
+    }
+
+    if (syncRes['unauthorized'] == true) {
+      // Device token was unpaired/revoked by parent remotely
+      _isDevicePaired = false;
+      _accountMode = AccountMode.standalone;
+      _cloudSyncTimer?.cancel();
+      try {
+        await _db.setSetting('is_device_paired', 'false');
+        await _db.setSetting('account_mode', 'standalone');
+        await _secureStorage.delete(key: 'device_auth_token');
+      } catch (_) {}
+      notifyListeners();
+      return;
+    }
+
+    _isServerOnline = true;
+    final deviceMap = syncRes['device'];
+    if (deviceMap is Map && deviceMap['id'] != null) {
+      final syncedDeviceId = deviceMap['id'].toString();
+      if (syncedDeviceId.isNotEmpty && syncedDeviceId != _deviceId) {
+        _deviceId = syncedDeviceId;
+        await _db.setSetting('device_id', syncedDeviceId);
+      }
+    }
+    if (syncRes['settings'] is Map<String, dynamic>) {
+      await _applyRemoteSettingsMap(syncRes['settings'] as Map<String, dynamic>);
+    } else if (syncRes['remote_paused'] != null) {
+      _isRemotePaused = syncRes['remote_paused'] == true;
+    }
+
+    if (syncRes['unchanged'] == true) {
+      notifyListeners();
+      return;
+    }
+
+    // Apply updated sections / videos / profiles from cloud sync payload
+    if (syncRes['sections'] is List) {
+      final cats = <CategoryItem>[];
+      final vids = <VideoItem>[];
+      final seenIds = <String>{};
+      final activePId = _activeProfile?.id;
+
+      for (final sec in (syncRes['sections'] as List)) {
+        final catJson = sec['category'];
+        if (catJson is Map && catJson['id'] != null) {
+          cats.add(CategoryItem(
+            id: catJson['id'].toString(),
+            name: (catJson['name'] ?? 'Category').toString(),
+            icon: (catJson['icon'] ?? 'category').toString(),
+            displayOrder: (catJson['display_order'] as num?)?.toInt() ?? 0,
+          ));
+        }
+        for (final vJson in (sec['videos'] as List? ?? [])) {
+          if (vJson is Map<String, dynamic>) {
+            final v = VideoItem.fromApi(vJson, profileId: activePId);
+            if (v != null && seenIds.add(v.id)) {
+              vids.add(v);
+            }
+          }
+        }
+      }
+
+      if (vids.isNotEmpty) {
+        await _db.batchUpsertCatalog(cats, vids, profileId: activePId);
+        final validIds = vids.map((v) => v.id).toList();
+        await _db.pruneRemovedVideos(validIds, profileId: activePId, force: false);
+      } else if (syncRes['catalog_cleared'] == true) {
+        await _db.pruneRemovedVideos([], profileId: activePId, allowEmpty: true, force: true);
+      }
+
+      if (syncRes['profiles'] is List) {
+        for (final pJson in (syncRes['profiles'] as List)) {
+          if (pJson is Map<String, dynamic>) {
+            final p = ChildProfile.fromMap(pJson);
+            if (p != null) await _db.upsertLocalProfile(p);
+          }
+        }
+      }
+
+      await _loadFromLocalDb();
+    }
+
+    notifyListeners();
   }
 }

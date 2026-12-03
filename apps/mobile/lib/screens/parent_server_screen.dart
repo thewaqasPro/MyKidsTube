@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/app_provider.dart';
 import '../utils/constants.dart';
+import 'parent_account_auth_screen.dart';
 import 'parent_security_screen.dart';
 
 class ParentServerScreen extends StatefulWidget {
@@ -472,6 +473,22 @@ class _ParentServerScreenState extends State<ParentServerScreen> {
                             ),
                           ],
                         ],
+                      ),
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        width: double.infinity,
+                        child: TextButton.icon(
+                          onPressed: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(builder: (_) => const ParentAccountAuthScreen()),
+                            );
+                          },
+                          icon: const Icon(Icons.family_restroom_rounded, color: Colors.amberAccent, size: 18),
+                          label: const Text(
+                            "Or Sign In as Parent to Manage Kid Devices",
+                            style: TextStyle(color: Colors.amberAccent, fontWeight: FontWeight.w600),
+                          ),
+                        ),
                       ),
                     ],
                   ),

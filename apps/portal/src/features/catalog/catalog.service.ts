@@ -3,7 +3,7 @@ import { CatalogRepository } from './catalog.repository';
 import { getR2Bucket } from '@/lib/r2';
 import { cleanupVpsMedia } from '@/lib/vpsCleanup';
 import * as schema from '@/db/schema';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { Video } from '@/types/video';
 
 export interface DeleteVideosResult {
@@ -17,16 +17,17 @@ export interface DeleteVideosResult {
 }
 
 export class CatalogService {
-  static async listVideos(db: DrizzleDb): Promise<Video[]> {
-    return CatalogRepository.getAllVideos(db);
+  static async listVideos(db: DrizzleDb, familyId = 'default_family'): Promise<Video[]> {
+    return CatalogRepository.getAllVideos(db, familyId);
   }
 
   static async deleteVideo(
     db: DrizzleDb,
     id: string,
-    context?: unknown
+    context?: unknown,
+    familyId?: string
   ): Promise<{ success: boolean; notFound?: boolean; vpsCleanup?: boolean }> {
-    const found = await CatalogRepository.getVideoById(db, id);
+    const found = await CatalogRepository.getVideoById(db, id, familyId);
     if (!found) {
       return {
         success: false,
@@ -35,15 +36,19 @@ export class CatalogService {
     }
 
     // 1. Delete database record first to guarantee catalog consistency
-    await CatalogRepository.deleteVideoById(db, id);
+    await CatalogRepository.deleteVideoById(db, found.id, familyId);
 
-    // 2. R2 asset cleanup (best effort)
-    if (found) {
+    // 2. Only delete shared media assets (R2 / VPS) if NO other family references the same YouTube ID
+    const ytId = found.youtube_id || found.id;
+    const remainingRefs = await CatalogRepository.countByYoutubeId(db, ytId).catch(() => 1);
+    let vpsSuccess = false;
+
+    if (remainingRefs === 0) {
       const r2 = await getR2Bucket(context).catch(() => null);
       if (r2) {
         const toDelete: string[] = [];
         if (found.thumbnail_file) {
-          toDelete.push(`thumbnails/${found.thumbnail_file}`, found.thumbnail_file);
+          toDelete.push(`thumbnails/${found.thumbnail_file}`, `thumbs/${found.thumbnail_file}`, found.thumbnail_file);
         }
         if (found.video_file) {
           toDelete.push(`videos/${found.video_file}`, found.video_file);
@@ -53,19 +58,17 @@ export class CatalogService {
           try {
             await r2.delete(uniqueKeys);
           } catch (r2Err) {
-            console.warn('R2 delete error for video:', id, r2Err);
+            console.warn('R2 delete error for video:', found.id, r2Err);
           }
         }
       }
-    }
 
-    // 3. VPS disk cleanup (best effort)
-    let vpsSuccess = false;
-    try {
-      const vpsRes = await cleanupVpsMedia([id], context);
-      vpsSuccess = Boolean(vpsRes.success);
-    } catch (e) {
-      console.warn('VPS cleanup trigger failed for video:', id, e);
+      try {
+        const vpsRes = await cleanupVpsMedia([ytId], context);
+        vpsSuccess = Boolean(vpsRes.success);
+      } catch (e) {
+        console.warn('VPS cleanup trigger failed for video:', ytId, e);
+      }
     }
 
     return {
@@ -77,7 +80,8 @@ export class CatalogService {
   static async deleteVideos(
     db: DrizzleDb,
     ids: string[],
-    context?: unknown
+    context?: unknown,
+    familyId?: string
   ): Promise<DeleteVideosResult> {
     if (ids.length === 0) {
       return {
@@ -87,8 +91,8 @@ export class CatalogService {
       };
     }
 
-    // 1. Fetch matching videos to get file paths for disk & R2 cleanup
-    const foundVideos = await CatalogRepository.getVideosByIds(db, ids);
+    // 1. Fetch matching videos scoped to familyId
+    const foundVideos = await CatalogRepository.getVideosByIds(db, ids, familyId);
     const existingIds = foundVideos.map((v) => v.id);
 
     if (existingIds.length === 0) {
@@ -99,17 +103,26 @@ export class CatalogService {
       };
     }
 
-    // 2. Delete database records first to guarantee catalog consistency
-    const deletedCount = await CatalogRepository.deleteVideosByIds(db, existingIds);
+    // 2. Delete database records first
+    await CatalogRepository.deleteVideosByIds(db, existingIds, familyId);
 
-    // 3. Batch R2 asset cleanup in a single subrequest call (prevents Cloudflare subrequest limit)
+    // 3. Only clean up media files whose youtube_id has 0 remaining references across all families
+    const unreferencedVideos: Video[] = [];
+    for (const v of foundVideos) {
+      const ytId = v.youtube_id || v.id;
+      const refs = await CatalogRepository.countByYoutubeId(db, ytId).catch(() => 1);
+      if (refs === 0) {
+        unreferencedVideos.push(v);
+      }
+    }
+
     const r2 = await getR2Bucket(context).catch(() => null);
-    if (r2 && foundVideos.length > 0) {
+    if (r2 && unreferencedVideos.length > 0) {
       try {
         const toDelete: string[] = [];
-        for (const v of foundVideos) {
+        for (const v of unreferencedVideos) {
           if (v.thumbnail_file) {
-            toDelete.push(`thumbnails/${v.thumbnail_file}`, v.thumbnail_file);
+            toDelete.push(`thumbnails/${v.thumbnail_file}`, `thumbs/${v.thumbnail_file}`, v.thumbnail_file);
           }
           if (v.video_file) {
             toDelete.push(`videos/${v.video_file}`, v.video_file);
@@ -117,7 +130,6 @@ export class CatalogService {
         }
         const uniqueKeys = Array.from(new Set(toDelete.filter(Boolean)));
         if (uniqueKeys.length > 0) {
-          // Cloudflare R2 bucket.delete accepts an array of keys in a single operation
           await r2.delete(uniqueKeys);
         }
       } catch (r2Err) {
@@ -125,11 +137,11 @@ export class CatalogService {
       }
     }
 
-    // 4. VPS disk cleanup (pass video IDs matching Python SAFE_ID_REGEX)
     let vpsResult = { requested: false as boolean, success: false, deletedFiles: [] as string[] };
-    if (existingIds.length > 0) {
+    if (unreferencedVideos.length > 0) {
       try {
-        const vpsRes = await cleanupVpsMedia(existingIds, context);
+        const ytIds = Array.from(new Set(unreferencedVideos.map((v) => v.youtube_id || v.id)));
+        const vpsRes = await cleanupVpsMedia(ytIds, context);
         vpsResult = {
           requested: true,
           success: vpsRes.success,
@@ -150,12 +162,16 @@ export class CatalogService {
   static async updateVideoStatus(
     db: DrizzleDb,
     id: string,
-    status: 'pending_download' | 'ready' | 'error'
+    status: 'pending_download' | 'ready' | 'error',
+    familyId?: string
   ): Promise<boolean> {
+    const whereClause = familyId
+      ? and(eq(schema.videos.id, id), eq(schema.videos.familyId, familyId))
+      : eq(schema.videos.id, id);
     const res = await db
       .update(schema.videos)
       .set({ status })
-      .where(eq(schema.videos.id, id));
+      .where(whereClause);
     return Boolean(res);
   }
 }

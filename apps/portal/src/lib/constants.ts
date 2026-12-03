@@ -2,6 +2,22 @@ export const API_BASE = "https://kidsapi.waqas.pro";
 export const MEDIA_BASE = "https://kidsapi.waqas.pro/media";
 export const EDGE_BASE = "https://mykidstube.kidstube.workers.dev";
 
+export function resolveVpsApiUrl(env?: any): string {
+  const raw =
+    env?.VPS_API_URL ||
+    (typeof process !== 'undefined' ? process.env?.VPS_API_URL : undefined) ||
+    API_BASE;
+  return String(raw).replace(/\/+$/, '');
+}
+
+export function resolveMediaBaseUrl(env?: any): string {
+  const raw =
+    env?.MEDIA_BASE_URL ||
+    (typeof process !== 'undefined' ? process.env?.MEDIA_BASE_URL : undefined) ||
+    `${resolveVpsApiUrl(env)}/media`;
+  return String(raw).replace(/\/+$/, '');
+}
+
 export function getThumbnailUrl(video: { id?: string; thumbnail_file?: string; thumbnail_url?: string; youtube_id?: string }): string {
   if (video.thumbnail_url && !video.thumbnail_url.includes('placeholder') && video.thumbnail_url.startsWith('http')) {
     return video.thumbnail_url;

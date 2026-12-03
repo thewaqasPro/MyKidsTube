@@ -9,6 +9,8 @@ import 'parent_storage_screen.dart';
 import 'parent_media_library_screen.dart';
 import 'parent_analytics_screen.dart';
 import 'parent_youtube_search_screen.dart';
+import 'parent_account_auth_screen.dart';
+import 'kid_home_screen.dart';
 import '../widgets/add_video_sheet.dart';
 import '../widgets/smart_cleanup_sheet.dart';
 import '../widgets/app_update_dialog.dart';
@@ -244,6 +246,11 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
           // Safety Cap Mass Removal Alert (if pending prune)
           if (provider.hasPendingMassPrune) ...[
             _buildMassPruneCard(context, provider),
+            const SizedBox(height: 14),
+          ],
+
+          if (provider.isParentRemoteMode) ...[
+            _buildRemoteFamilyCard(context, provider),
             const SizedBox(height: 14),
           ],
 
@@ -646,9 +653,20 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                   side: const BorderSide(color: Colors.white10),
                 ),
               ),
-              onPressed: () => Navigator.of(context).pop(),
+              onPressed: () {
+                if (Navigator.of(context).canPop()) {
+                  Navigator.of(context).pop();
+                } else {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const KidHomeScreen()),
+                  );
+                }
+              },
               icon: const Icon(Icons.child_care_rounded, size: 20, color: Colors.amberAccent),
-              label: const Text('Return to Kids', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+              label: Text(
+                provider.isParentRemoteMode ? 'Preview Kid Feed' : 'Return to Kids',
+                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+              ),
             ),
           ),
           const SizedBox(height: 16),
@@ -767,6 +785,11 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Parent Cloud Account & Remote Kid Devices Card
+          _buildRemoteFamilyCard(context, provider),
+
+          const SizedBox(height: 12),
+
           // Intro & Promotion Skipping Settings Card
           _buildIntroSkipSettingsCard(context, provider),
 
@@ -1169,6 +1192,313 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildRemoteFamilyCard(BuildContext context, AppProvider provider) {
+    if (!provider.isParentRemoteMode) {
+      return _buildSettingsCard(
+        title: 'Parent Cloud Account & Remote Sync',
+        subtitle: 'Sign in on your own phone to manage kids\' phones remotely',
+        icon: Icons.family_restroom_rounded,
+        iconColor: Colors.amberAccent,
+        badge: 'Sign In',
+        onTap: () {
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => const ParentAccountAuthScreen(openDashboardOnSuccess: false),
+            ),
+          );
+        },
+      );
+    }
+
+    return Card(
+      color: const Color(0xFF1E1E1E),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: Colors.amberAccent.withValues(alpha: 0.35)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Colors.amberAccent.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(Icons.family_restroom_rounded, color: Colors.amberAccent, size: 22),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        provider.remoteFamilyName ?? 'Cloud Family Sync',
+                        style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700),
+                      ),
+                      Text(
+                        provider.parentEmail ?? 'Signed in',
+                        style: const TextStyle(color: Colors.white54, fontSize: 11.5),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Refresh Cloud Family',
+                  onPressed: () => provider.refreshParentOverview(),
+                  icon: const Icon(Icons.refresh_rounded, color: Colors.white70, size: 20),
+                ),
+                TextButton(
+                  onPressed: () => provider.signOutParentAccount(),
+                  child: const Text('Sign Out', style: TextStyle(color: Colors.redAccent, fontSize: 12)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            const Divider(color: Colors.white10, height: 1),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              activeThumbColor: Colors.redAccent,
+              title: Text(
+                provider.isRemotePaused ? 'Kids Devices Paused' : 'Kids Devices Active',
+                style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w600),
+              ),
+              subtitle: const Text(
+                'Remotely pause or resume all paired kids\' phones',
+                style: TextStyle(color: Colors.white54, fontSize: 11.5),
+              ),
+              value: provider.isRemotePaused,
+              onChanged: (val) => provider.setRemotePaused(val),
+            ),
+            const Divider(color: Colors.white10, height: 1),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Paired Kid Devices (${provider.remoteDevices.length})',
+                    style: const TextStyle(color: Colors.white70, fontSize: 12.5, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.amberAccent,
+                    foregroundColor: Colors.black,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  onPressed: () => _showPairKidDeviceDialog(context, provider),
+                  icon: const Icon(Icons.qr_code_scanner_rounded, size: 16),
+                  label: const Text('Pair Kid Phone', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                ),
+              ],
+            ),
+            if (provider.remoteDevices.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              ...provider.remoteDevices.map((d) {
+                final devId = d['id']?.toString() ?? '';
+                final devName = d['device_name']?.toString() ?? 'Kids Device';
+                final profName = d['profile_name']?.toString() ?? 'All Kids';
+                return Container(
+                  margin: const EdgeInsets.only(top: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF141414),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: Colors.white10),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.smartphone_rounded, color: Colors.tealAccent, size: 18),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(devName, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
+                            Text('Profile: $profName', style: const TextStyle(color: Colors.white54, fontSize: 11)),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Unpair Device',
+                        onPressed: () => provider.unpairKidDeviceFromParent(devId),
+                        icon: const Icon(Icons.link_off_rounded, color: Colors.redAccent, size: 18),
+                      ),
+                    ],
+                  ),
+                );
+              }),
+            ],
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Child Profiles (${provider.availableProfiles.length})',
+                    style: const TextStyle(color: Colors.white70, fontSize: 12.5, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: () => _showAddChildProfileDialog(context, provider),
+                  icon: const Icon(Icons.person_add_alt_1_rounded, size: 16, color: Colors.lightBlueAccent),
+                  label: const Text('Add Child', style: TextStyle(color: Colors.lightBlueAccent, fontSize: 12)),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showPairKidDeviceDialog(BuildContext context, AppProvider provider) async {
+    final codeController = TextEditingController();
+    final nameController = TextEditingController();
+    String? selectedProfileId = provider.availableProfiles.isNotEmpty ? provider.availableProfiles.first.id : null;
+    String? errText;
+    bool submitting = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: const Color(0xFF1E1E1E),
+          title: const Text('Pair Kid\'s Phone / Tablet', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Enter the 6-character code shown on your kid\'s phone (e.g. ABC-234).',
+                style: TextStyle(color: Colors.white60, fontSize: 12.5),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: codeController,
+                textCapitalization: TextCapitalization.characters,
+                style: const TextStyle(color: Colors.white, fontSize: 16, letterSpacing: 2),
+                decoration: const InputDecoration(
+                  labelText: 'Pairing Code',
+                  hintText: 'ABC-234',
+                  labelStyle: TextStyle(color: Colors.white54),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: nameController,
+                style: const TextStyle(color: Colors.white, fontSize: 14),
+                decoration: const InputDecoration(
+                  labelText: 'Device Name (Optional)',
+                  hintText: 'Maya\'s Tablet',
+                  labelStyle: TextStyle(color: Colors.white54),
+                ),
+              ),
+              if (provider.availableProfiles.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  initialValue: selectedProfileId,
+                  dropdownColor: const Color(0xFF262626),
+                  style: const TextStyle(color: Colors.white, fontSize: 13.5),
+                  decoration: const InputDecoration(
+                    labelText: 'Assign Child Profile',
+                    labelStyle: TextStyle(color: Colors.white54),
+                  ),
+                  items: provider.availableProfiles
+                      .map((p) => DropdownMenuItem(value: p.id, child: Text(p.name)))
+                      .toList(),
+                  onChanged: (v) => setDialogState(() => selectedProfileId = v),
+                ),
+              ],
+              if (errText != null) ...[
+                const SizedBox(height: 8),
+                Text(errText!, style: const TextStyle(color: Colors.redAccent, fontSize: 12)),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: submitting ? null : () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel', style: TextStyle(color: Colors.white54)),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: Colors.amberAccent, foregroundColor: Colors.black),
+              onPressed: submitting
+                  ? null
+                  : () async {
+                      if (codeController.text.trim().isEmpty) {
+                        setDialogState(() => errText = 'Enter a pairing code');
+                        return;
+                      }
+                      setDialogState(() {
+                        submitting = true;
+                        errText = null;
+                      });
+                      final res = await provider.pairKidDeviceFromParent(
+                        pairingCode: codeController.text.trim(),
+                        profileId: selectedProfileId,
+                        deviceName: nameController.text.trim(),
+                      );
+                      if (ctx.mounted) {
+                        if (res['success'] == true) {
+                          Navigator.of(ctx).pop();
+                        } else {
+                          setDialogState(() {
+                            submitting = false;
+                            errText = res['error']?.toString() ?? 'Could not pair device';
+                          });
+                        }
+                      }
+                    },
+              child: submitting
+                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Text('Pair Device', style: TextStyle(fontWeight: FontWeight.w700)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showAddChildProfileDialog(BuildContext context, AppProvider provider) async {
+    final nameController = TextEditingController();
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1E1E1E),
+        title: const Text('Add Child Profile', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700)),
+        content: TextField(
+          controller: nameController,
+          autofocus: true,
+          style: const TextStyle(color: Colors.white),
+          decoration: const InputDecoration(
+            labelText: 'Child Name',
+            hintText: 'e.g. Maya',
+            labelStyle: TextStyle(color: Colors.white54),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel', style: TextStyle(color: Colors.white54)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.lightBlueAccent, foregroundColor: Colors.black),
+            onPressed: () async {
+              if (nameController.text.trim().isEmpty) return;
+              await provider.createRemoteChildProfile(name: nameController.text.trim());
+              if (ctx.mounted) Navigator.of(ctx).pop();
+            },
+            child: const Text('Create', style: TextStyle(fontWeight: FontWeight.w700)),
+          ),
+        ],
       ),
     );
   }

@@ -5,7 +5,23 @@ export const families = sqliteTable('families', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
   parentPin: text('parent_pin').default('1234'),
+  ownerUserId: text('owner_user_id'),
   createdAt: text('created_at').notNull(),
+});
+
+export const familySettings = sqliteTable('family_settings', {
+  familyId: text('family_id')
+    .primaryKey()
+    .references(() => families.id, { onDelete: 'cascade' }),
+  dailyLimitMinutes: integer('daily_limit_minutes').notNull().default(60),
+  autoplayEnabled: integer('autoplay_enabled').notNull().default(1),
+  skipIntroLongVideos: integer('skip_intro_long_videos').notNull().default(1),
+  skipIntroShorts: integer('skip_intro_shorts').notNull().default(0),
+  skipIntroSeconds: integer('skip_intro_seconds').notNull().default(5),
+  remotePaused: integer('remote_paused').notNull().default(0),
+  remoteLockMessage: text('remote_lock_message').default(''),
+  syncVersion: integer('sync_version').notNull().default(1),
+  updatedAt: text('updated_at').notNull(),
 });
 
 export const childProfiles = sqliteTable('child_profiles', {

@@ -1,0 +1,143 @@
+import type { APIRoute } from 'astro';
+import { getDbData } from '../../../lib/db';
+import { getYoutubeId, resolveMediaBaseUrl } from '../../../lib/constants';
+import { getCorsHeaders, handleOptions } from '../../../lib/cors';
+import { getEnv } from '../../../lib/env';
+import { getFamilySettings, resolveSyncContext } from '../../../lib/familyContext';
+
+export const OPTIONS: APIRoute = async ({ request }) => {
+  return handleOptions(request, ['GET', 'OPTIONS']);
+};
+
+export const GET: APIRoute = async (context) => {
+  const { ctx, errorResponse } = await resolveSyncContext(context);
+  if (errorResponse || !ctx) return errorResponse!;
+
+  const corsHeaders = getCorsHeaders(context.request, { methods: ['GET', 'OPTIONS'], isStateChanging: false });
+
+  try {
+    const url = new URL(context.request.url);
+    const sinceParam = url.searchParams.get('since_version');
+    const sinceVersion = sinceParam !== null ? Number(sinceParam) : null;
+    const requestedProfile = url.searchParams.get('profile_id') || undefined;
+    const profileId = ctx.kind === 'device' ? ctx.profileId : requestedProfile;
+
+    const settings = await getFamilySettings(ctx.db, ctx.familyId);
+
+    if (sinceVersion !== null && Number.isFinite(sinceVersion) && sinceVersion === settings.sync_version) {
+      return new Response(
+        JSON.stringify({
+          unchanged: true,
+          family_id: ctx.familyId,
+          sync_version: settings.sync_version,
+          remote_paused: settings.remote_paused,
+          settings,
+          device:
+            ctx.kind === 'device'
+              ? {
+                  id: ctx.deviceId,
+                  name: ctx.deviceName,
+                  profile_id: ctx.profileId,
+                  status: 'paired',
+                }
+              : null,
+        }),
+        {
+          status: 200,
+          headers: {
+            'Content-Type': 'application/json',
+            'Cache-Control': 'no-store',
+            ...corsHeaders,
+          },
+        }
+      );
+    }
+
+    const data = await getDbData(context, profileId, ctx.familyId);
+    const { videos = [], categories = [], profiles = [] } = data;
+    const origin = url.origin;
+    const env = await getEnv(context);
+    const mediaBase = resolveMediaBaseUrl(env);
+
+    const formattedVideos = videos.map((v: any) => {
+      const ytId = getYoutubeId({ id: v.id, youtube_id: v.youtube_id });
+      const vidFile = v.video_file || `${ytId}.mp4`;
+      const thumbFile = v.thumbnail_file || `${ytId}.webp`;
+
+      return {
+        id: v.id,
+        profile_id: v.profile_id || profileId || profiles[0]?.id || 'kids_all',
+        title: v.title,
+        duration: v.duration || 0,
+        duration_formatted: v.duration_formatted || '00:00',
+        category_id: v.category_id || 'cartoons',
+        source_url:
+          v.source_url ||
+          (v.category_id === 'shorts' && (!v.duration || v.duration <= 70)
+            ? `https://www.youtube.com/shorts/${ytId}`
+            : `https://www.youtube.com/watch?v=${ytId}`),
+        stream_url: `${mediaBase}/videos/${vidFile}`,
+        thumbnail_url: `${origin}/api/assets/thumbs/${thumbFile}`,
+        channel_name: v.channel_name || 'YouTube Kids',
+        channel_icon_url: v.channel_icon || '',
+        file_size_bytes: v.file_size_bytes || 0,
+        quality: v.quality || '720p',
+        status: v.status || (v.file_verified ? 'ready' : 'pending_download'),
+        views: v.views || 0,
+        watch_seconds: v.watch_seconds || 0,
+        youtube_id: ytId,
+      };
+    });
+
+    const sections = categories.map((cat: any) => ({
+      category: {
+        id: cat.id,
+        name: cat.name,
+        icon: cat.icon || 'tv',
+        display_order: cat.display_order ?? 0,
+      },
+      videos: formattedVideos.filter((v: any) => v.category_id === cat.id),
+    }));
+
+    return new Response(
+      JSON.stringify({
+        unchanged: false,
+        family_id: ctx.familyId,
+        sync_version: settings.sync_version,
+        remote_paused: settings.remote_paused,
+        settings,
+        device:
+          ctx.kind === 'device'
+            ? {
+                id: ctx.deviceId,
+                name: ctx.deviceName,
+                profile_id: ctx.profileId,
+                status: 'paired',
+              }
+            : null,
+        profiles,
+        categories,
+        sections,
+        all_videos: formattedVideos,
+        catalog_cleared: formattedVideos.length === 0,
+      }),
+      {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'no-store',
+          ...corsHeaders,
+        },
+      }
+    );
+  } catch (error: any) {
+    console.error('v1/sync error:', error);
+    return new Response(JSON.stringify({ error: 'internal_error' }), {
+      status: 500,
+      headers: {
+        'Content-Type': 'application/json',
+        ...corsHeaders,
+      },
+    });
+  }
+};

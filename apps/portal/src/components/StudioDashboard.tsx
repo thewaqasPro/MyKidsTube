@@ -332,7 +332,7 @@ export const StudioDashboard: React.FC<StudioDashboardProps> = ({
           onCloseMobile={() => setIsMobileSidebarOpen(false)}
         />
 
-        <main className="flex-1 min-w-0 p-4 sm:p-6 md:p-8 space-y-6">
+        <main className="flex-1 min-w-0 p-4 sm:p-6 md:p-8 pb-24 md:pb-8 space-y-6">
           {notification && (
             <div
               className={`p-4 rounded-xl flex items-center justify-between text-sm font-medium transition-all ${
@@ -483,6 +483,31 @@ export const StudioDashboard: React.FC<StudioDashboardProps> = ({
           deselectAll();
         }}
       />
+
+      {/* Mobile Bottom Navigation Bar (Phone Parent Control View) */}
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-sidebar/95 backdrop-blur border-t border-border px-2 py-1.5 flex items-center justify-around">
+        {[
+          { id: 'dashboard', label: 'Home' },
+          { id: 'videos', label: 'Videos' },
+          { id: 'devices', label: 'Devices' },
+          { id: 'analytics', label: 'Stats' },
+          { id: 'settings', label: 'Rules' },
+        ].map((tab) => {
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => handleSelectTab(tab.id)}
+              className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition-colors cursor-pointer ${
+                active ? 'bg-surface text-sky border border-border' : 'text-text-secondary hover:text-white'
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </nav>
     </div>
   );
 };

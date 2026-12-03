@@ -1,4 +1,4 @@
-import { eq, inArray, desc, asc, sql, or } from 'drizzle-orm';
+import { eq, inArray, desc, asc, sql, or, and, isNull } from 'drizzle-orm';
 import type { DrizzleDb } from '@/db';
 import * as schema from '@/db/schema';
 import type { Video, Category } from '@/types/video';
@@ -34,126 +34,129 @@ export function mapCategoryRowToCategory(row: typeof schema.categories.$inferSel
 }
 
 export class CatalogRepository {
-  static async getAllVideos(db: DrizzleDb): Promise<Video[]> {
+  static async getAllVideos(db: DrizzleDb, familyId = 'default_family'): Promise<Video[]> {
     const rows = await db
       .select()
       .from(schema.videos)
+      .where(eq(schema.videos.familyId, familyId))
       .orderBy(desc(schema.videos.createdAt));
     return rows.map(mapVideoRowToVideo);
   }
 
-  static async getVideosByProfile(db: DrizzleDb, profileId?: string): Promise<Video[]> {
-    if (!profileId || profileId === 'kids_all') {
-      const allVideos = await this.getAllVideos(db);
-      const allAssigned = await db
-        .select({
-          videoId: schema.profileVideoAssignments.videoId,
-          profileId: schema.profileVideoAssignments.profileId,
-        })
-        .from(schema.profileVideoAssignments);
+  static async getVideosByProfile(
+    db: DrizzleDb,
+    profileId?: string,
+    familyId = 'default_family'
+  ): Promise<Video[]> {
+    const allVideos = await this.getAllVideos(db, familyId);
+    if (allVideos.length === 0) return [];
 
-      const allAssignedVideoIds = new Set(allAssigned.map((r) => r.videoId));
-      const kidsAllVideoIds = new Set(
-        allAssigned.filter((r) => r.profileId === 'kids_all').map((r) => r.videoId)
-      );
-
-      return allVideos
-        .filter((v) => kidsAllVideoIds.has(v.id) || !allAssignedVideoIds.has(v.id))
-        .map((v) => ({ ...v, profile_id: 'kids_all' }));
-    }
-
-    const assigned = await db
+    const familyVideoIds = allVideos.map((v) => v.id);
+    const allAssigned = await db
       .select({
         videoId: schema.profileVideoAssignments.videoId,
         profileId: schema.profileVideoAssignments.profileId,
       })
       .from(schema.profileVideoAssignments)
-      .where(
-        or(
-          eq(schema.profileVideoAssignments.profileId, profileId),
-          eq(schema.profileVideoAssignments.profileId, 'kids_all')
-        )
-      );
+      .where(inArray(schema.profileVideoAssignments.videoId, familyVideoIds));
 
-    const eligibleIds = new Set(assigned.map((r) => r.videoId));
-
-    const allAssigned = await db
-      .select({ videoId: schema.profileVideoAssignments.videoId })
-      .from(schema.profileVideoAssignments);
     const anyAssignedIds = new Set(allAssigned.map((r) => r.videoId));
 
-    const allVideos = await this.getAllVideos(db);
+    if (!profileId || profileId === 'kids_all') {
+      return allVideos.map((v) => ({ ...v, profile_id: profileId || 'kids_all' }));
+    }
+
+    const eligibleIds = new Set(
+      allAssigned
+        .filter((r) => r.profileId === profileId || r.profileId === 'kids_all')
+        .map((r) => r.videoId)
+    );
+
     return allVideos
       .filter((v) => eligibleIds.has(v.id) || !anyAssignedIds.has(v.id))
       .map((v) => ({ ...v, profile_id: profileId }));
   }
 
-  static async getAllCategories(db: DrizzleDb): Promise<Category[]> {
+  static async getAllCategories(db: DrizzleDb, familyId = 'default_family'): Promise<Category[]> {
     const rows = await db
       .select()
       .from(schema.categories)
+      .where(or(isNull(schema.categories.familyId), eq(schema.categories.familyId, familyId)))
       .orderBy(asc(schema.categories.displayOrder));
     return rows.map(mapCategoryRowToCategory);
   }
 
-  static async getVideoById(db: DrizzleDb, id: string): Promise<Video | null> {
-    const row = await db
-      .select()
-      .from(schema.videos)
-      .where(eq(schema.videos.id, id))
-      .get();
+  static async getVideoById(db: DrizzleDb, id: string, familyId?: string): Promise<Video | null> {
+    const idFilter = or(eq(schema.videos.id, id), eq(schema.videos.youtubeId, id));
+    const whereClause = familyId ? and(eq(schema.videos.familyId, familyId), idFilter) : idFilter;
+    const row = await db.select().from(schema.videos).where(whereClause).get();
     return row ? mapVideoRowToVideo(row) : null;
   }
 
-  static async getVideosByIds(db: DrizzleDb, ids: string[]): Promise<Video[]> {
+  static async getVideosByIds(db: DrizzleDb, ids: string[], familyId?: string): Promise<Video[]> {
     if (ids.length === 0) return [];
     const chunkSize = 50;
     const allVideos: Video[] = [];
     for (let i = 0; i < ids.length; i += chunkSize) {
       const chunk = ids.slice(i, i + chunkSize);
-      const rows = await db
-        .select()
-        .from(schema.videos)
-        .where(inArray(schema.videos.id, chunk));
+      const idMatch = or(inArray(schema.videos.id, chunk), inArray(schema.videos.youtubeId, chunk));
+      const whereClause = familyId ? and(eq(schema.videos.familyId, familyId), idMatch) : idMatch;
+      const rows = await db.select().from(schema.videos).where(whereClause);
       allVideos.push(...rows.map(mapVideoRowToVideo));
     }
     return allVideos;
   }
 
-  static async deleteVideoById(db: DrizzleDb, id: string): Promise<boolean> {
+  static async countByYoutubeId(db: DrizzleDb, youtubeId: string): Promise<number> {
+    const res = await db
+      .select({ count: sql<number>`count(*)` })
+      .from(schema.videos)
+      .where(eq(schema.videos.youtubeId, youtubeId))
+      .get();
+    return Number(res?.count ?? 0);
+  }
+
+  static async deleteVideoById(db: DrizzleDb, id: string, familyId?: string): Promise<boolean> {
+    const found = await this.getVideoById(db, id, familyId);
+    if (!found) return false;
+
     try {
       await db
         .delete(schema.profileVideoAssignments)
-        .where(eq(schema.profileVideoAssignments.videoId, id));
+        .where(eq(schema.profileVideoAssignments.videoId, found.id));
     } catch (err) {
-      console.warn('Error clearing profile assignments for video:', id, err);
+      console.warn('Error clearing profile assignments for video:', found.id, err);
     }
 
     try {
       await db
         .delete(schema.watchEvents)
-        .where(eq(schema.watchEvents.videoId, id));
+        .where(eq(schema.watchEvents.videoId, found.id));
     } catch (err) {
-      console.warn('Error clearing watch events for video:', id, err);
+      console.warn('Error clearing watch events for video:', found.id, err);
     }
 
-    const res = await db
-      .delete(schema.videos)
-      .where(eq(schema.videos.id, id));
+    const whereClause = familyId
+      ? and(eq(schema.videos.id, found.id), eq(schema.videos.familyId, familyId))
+      : eq(schema.videos.id, found.id);
 
+    const res = await db.delete(schema.videos).where(whereClause);
     return Boolean(res);
   }
 
-  static async deleteVideosByIds(db: DrizzleDb, ids: string[]): Promise<number> {
+  static async deleteVideosByIds(db: DrizzleDb, ids: string[], familyId?: string): Promise<number> {
     if (ids.length === 0) return 0;
+
+    const foundVideos = await this.getVideosByIds(db, ids, familyId);
+    const resolvedIds = foundVideos.map((v) => v.id);
+    if (resolvedIds.length === 0) return 0;
 
     const chunkSize = 50;
     let totalDeleted = 0;
 
-    for (let i = 0; i < ids.length; i += chunkSize) {
-      const chunk = ids.slice(i, i + chunkSize);
+    for (let i = 0; i < resolvedIds.length; i += chunkSize) {
+      const chunk = resolvedIds.slice(i, i + chunkSize);
 
-      // Remove foreign references first if present
       try {
         await db
           .delete(schema.profileVideoAssignments)
@@ -170,17 +173,18 @@ export class CatalogRepository {
         console.warn('Error clearing watch events:', err);
       }
 
-      const res = await db
-        .delete(schema.videos)
-        .where(inArray(schema.videos.id, chunk));
+      const whereClause = familyId
+        ? and(inArray(schema.videos.id, chunk), eq(schema.videos.familyId, familyId))
+        : inArray(schema.videos.id, chunk);
 
+      const res = await db.delete(schema.videos).where(whereClause);
       totalDeleted += (res as any)?.rowsAffected ?? (res as any)?.meta?.changes ?? chunk.length;
     }
 
     return totalDeleted;
   }
 
-  static async getStudioStorageStats(db: DrizzleDb) {
+  static async getStudioStorageStats(db: DrizzleDb, familyId = 'default_family') {
     const countRes = await db
       .select({
         total: sql<number>`count(*)`,
@@ -189,6 +193,7 @@ export class CatalogRepository {
         totalBytes: sql<number>`sum(${schema.videos.fileSizeBytes})`,
       })
       .from(schema.videos)
+      .where(eq(schema.videos.familyId, familyId))
       .get();
 
     return {
@@ -199,9 +204,11 @@ export class CatalogRepository {
     };
   }
 
-  static async upsertVideo(db: DrizzleDb, params: UpsertVideoParams): Promise<void> {
+  static async upsertVideo(db: DrizzleDb, params: UpsertVideoParams): Promise<string> {
     const now = new Date().toISOString();
-    const videoId = params.id;
+    const familyId = params.familyId || 'default_family';
+    const youtubeId = params.youtubeId || params.id;
+    const rowId = familyId === 'default_family' ? youtubeId : `${familyId}__${youtubeId}`;
     const isShort = params.categoryId === 'shorts' || params.sourceUrl?.includes('/shorts/');
     const duration = params.duration !== undefined ? params.duration : 0;
     const durationFormatted =
@@ -213,10 +220,10 @@ export class CatalogRepository {
     const sourceUrl =
       params.sourceUrl ||
       (isShort
-        ? `https://www.youtube.com/shorts/${videoId}`
-        : `https://www.youtube.com/watch?v=${videoId}`);
-    const videoFile = `${videoId}.mp4`;
-    const thumbFile = `${videoId}.webp`;
+        ? `https://www.youtube.com/shorts/${youtubeId}`
+        : `https://www.youtube.com/watch?v=${youtubeId}`);
+    const videoFile = `${youtubeId}.mp4`;
+    const thumbFile = `${youtubeId}.webp`;
     const channelIcon = params.channelIcon || params.thumbnailUrl || '';
     const channelName = params.channelName || 'YouTube Kids';
     const quality = params.quality || '720p';
@@ -226,7 +233,8 @@ export class CatalogRepository {
     await db
       .insert(schema.videos)
       .values({
-        id: videoId,
+        id: rowId,
+        familyId,
         title: params.title,
         duration,
         durationFormatted,
@@ -240,7 +248,7 @@ export class CatalogRepository {
         channelName,
         channelIcon,
         status,
-        youtubeId: videoId,
+        youtubeId,
         fileVerified,
         views: 0,
         watchSeconds: 0,
@@ -253,33 +261,44 @@ export class CatalogRepository {
           channelName,
           channelIcon,
           sourceUrl,
-          youtubeId: videoId,
+          youtubeId,
           status,
         },
       });
 
-    const profileIds =
-      params.allowedProfileIds && params.allowedProfileIds.length > 0
-        ? params.allowedProfileIds
-        : ['kids_all'];
+    // Resolve valid profile IDs belonging to this family to satisfy FK constraint safely
+    const familyProfiles = await db
+      .select({ id: schema.childProfiles.id })
+      .from(schema.childProfiles)
+      .where(eq(schema.childProfiles.familyId, familyId));
+
+    const validFamilyProfileIds = new Set(familyProfiles.map((p) => p.id));
+    let profileIds = (params.allowedProfileIds || []).filter((pId) => validFamilyProfileIds.has(pId));
+    if (profileIds.length === 0 && familyProfiles.length > 0) {
+      profileIds = familyProfiles.map((p) => p.id);
+    }
 
     for (const pId of profileIds) {
       await db
         .insert(schema.profileVideoAssignments)
         .values({
           profileId: pId,
-          videoId,
+          videoId: rowId,
           categoryId,
           createdAt: now,
         })
         .onConflictDoNothing()
         .catch(() => null);
     }
+
+    return rowId;
   }
 }
 
 export interface UpsertVideoParams {
-  id: string; // Plain 11-char YouTube ID
+  id: string; // Plain 11-char YouTube ID (or scoped ID)
+  youtubeId?: string;
+  familyId?: string;
   title: string;
   duration?: number;
   durationFormatted?: string;
@@ -293,4 +312,3 @@ export interface UpsertVideoParams {
   allowedProfileIds?: string[];
   fileVerified?: number;
 }
-

@@ -1,4 +1,4 @@
-import { API_BASE } from './constants';
+import { resolveVpsApiUrl } from './constants';
 
 export interface VpsCleanupResult {
   success: boolean;
@@ -31,7 +31,7 @@ export async function cleanupVpsMedia(ids: string[], context?: any): Promise<Vps
     throw new Error(errorMsg);
   }
 
-  const vpsUrl = `${API_BASE}/api/storage/cleanup`;
+  const vpsUrl = `${resolveVpsApiUrl(runtimeEnv)}/api/storage/cleanup`;
 
   try {
     const res = await fetch(vpsUrl, {

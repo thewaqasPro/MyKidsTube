@@ -5,10 +5,12 @@ export const categories = sqliteTable('categories', {
   name: text('name').notNull().unique(),
   icon: text('icon').default('category'),
   displayOrder: integer('display_order').default(0),
+  familyId: text('family_id'),
 });
 
 export const videos = sqliteTable('videos', {
   id: text('id').primaryKey(),
+  familyId: text('family_id').notNull().default('default_family'),
   title: text('title').notNull(),
   duration: integer('duration').default(0),
   durationFormatted: text('duration_formatted').default('00:00'),

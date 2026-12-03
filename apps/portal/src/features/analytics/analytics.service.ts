@@ -1,6 +1,7 @@
 import type { D1Database } from '@cloudflare/workers-types';
 
 export interface AnalyticsFilterParams {
+  familyId?: string;
   deviceId?: string;
   profileId?: string;
   range?: string; // 'today', '7d', '30d', 'all'
@@ -8,22 +9,23 @@ export interface AnalyticsFilterParams {
 
 export class AnalyticsService {
   static async getAnalyticsReport(db: D1Database, params: AnalyticsFilterParams) {
+    const familyId = params.familyId || 'default_family';
     const deviceId = params.deviceId || 'all';
     const profileId = params.profileId || 'all';
     const range = params.range || '7d';
 
-    // 1. Fetch available Devices and Child Profiles for filter dropdowns
+    // 1. Fetch available Devices and Child Profiles scoped to familyId
     const [devicesRes, profilesRes] = await Promise.all([
-      db.prepare('SELECT id, device_name, status, profile_id FROM devices ORDER BY created_at DESC').all(),
-      db.prepare('SELECT id, name, avatar_icon, age_bracket FROM child_profiles ORDER BY name ASC').all(),
+      db.prepare('SELECT id, device_name, status, profile_id FROM devices WHERE family_id = ? ORDER BY created_at DESC').bind(familyId).all(),
+      db.prepare('SELECT id, name, avatar_icon, age_bracket FROM child_profiles WHERE family_id = ? ORDER BY name ASC').bind(familyId).all(),
     ]);
 
     const devices = devicesRes.results || [];
     const profiles = profilesRes.results || [];
 
     // 2. Build SQL filters for watch_events
-    const whereClauses: string[] = [];
-    const bindArgs: any[] = [];
+    const whereClauses: string[] = ['(w.family_id = ? OR w.family_id IS NULL AND ? = \'default_family\')'];
+    const bindArgs: any[] = [familyId, familyId];
 
     if (deviceId !== 'all') {
       whereClauses.push('(w.device_id = ?)');

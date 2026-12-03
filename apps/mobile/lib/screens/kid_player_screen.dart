@@ -63,7 +63,7 @@ class _KidPlayerScreenState extends State<KidPlayerScreen> {
   AppOrientationMode? _orientationModeBeforeFullscreen;
   bool _didInitOrientation = false;
   AppOrientationMode _savedOrientationMode = AppOrientationMode.auto;
-  Key _embedPlayerKey = UniqueKey();
+  GlobalKey<KidEmbedPlayerState> _embedPlayerKey = GlobalKey<KidEmbedPlayerState>();
   late final GlobalKey _nativePlayerKey = GlobalKey(debugLabel: 'kid_native_player');
   // ignore: unused_field
   String? _selectedRelatedCategory;
@@ -189,7 +189,7 @@ class _KidPlayerScreenState extends State<KidPlayerScreen> {
       _errorMessage = '';
       _showControls = true;
       _isTimeUp = false;
-      _embedPlayerKey = UniqueKey();
+      _embedPlayerKey = GlobalKey<KidEmbedPlayerState>();
     });
 
     if (shouldEmbed) {
@@ -314,6 +314,11 @@ class _KidPlayerScreenState extends State<KidPlayerScreen> {
   }
 
   void _seekRelative(int seconds) {
+    if (_useEmbed) {
+      _embedPlayerKey.currentState?.seekRelative(seconds);
+      _resetControlsTimer();
+      return;
+    }
     if (_controller == null || !_isInitialized) return;
     final current = _controller!.value.position;
     final total = _controller!.value.duration;

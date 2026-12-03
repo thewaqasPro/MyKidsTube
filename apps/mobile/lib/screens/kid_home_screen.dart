@@ -59,35 +59,94 @@ class _KidHomeScreenState extends State<KidHomeScreen> {
         return Scaffold(
           backgroundColor: KidColors.bgDark,
           appBar: _buildYouTubeAppBar(context, provider),
-          body: RefreshIndicator(
-            color: KidColors.primary,
-            backgroundColor: KidColors.cardDark,
-            onRefresh: () async {
-              provider.reseedRecommendations();
-              await provider.syncCatalog();
-            },
+          body: Stack(
+            children: [
+              RefreshIndicator(
+                color: KidColors.primary,
+                backgroundColor: KidColors.cardDark,
+                onRefresh: () async {
+                  provider.reseedRecommendations();
+                  await provider.syncFromCloud(force: true);
+                },
+                child: Column(
+                  children: [
+                    // Notice banner if catalog refresh failed or removal held
+                    if (provider.hasRefreshFailedNotice)
+                      _buildRefreshNoticeBanner(context, provider),
+
+                    // 1. YouTube Horizontal Filter Pills Bar
+                    _buildCategoryPills(provider),
+
+                    // 2. Responsive Main Video Feed / Grid
+                    Expanded(
+                      child: provider.isLoading
+                          ? const Center(child: CircularProgressIndicator(color: KidColors.primary))
+                          : (videos.isEmpty
+                              ? _buildEmptyState(context, provider)
+                              : _buildResponsiveFeed(context, provider, videos)),
+                    ),
+                  ],
+                ),
+              ),
+              if (provider.isRemotePaused && !provider.isParentRemoteMode)
+                _buildRemotePausedOverlay(context, provider),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildRemotePausedOverlay(BuildContext context, AppProvider provider) {
+    final msg = provider.remoteLockMessage.isNotEmpty
+        ? provider.remoteLockMessage
+        : 'Screen time is currently paused by a parent.';
+    return Positioned.fill(
+      child: Container(
+        color: Colors.black.withValues(alpha: 0.94),
+        padding: const EdgeInsets.all(28),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 360),
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                // Notice banner if catalog refresh failed or removal held
-                if (provider.hasRefreshFailedNotice)
-                  _buildRefreshNoticeBanner(context, provider),
-
-                // 1. YouTube Horizontal Filter Pills Bar
-                _buildCategoryPills(provider),
-
-                // 2. Responsive Main Video Feed / Grid
-                Expanded(
-                  child: provider.isLoading
-                      ? const Center(child: CircularProgressIndicator(color: KidColors.primary))
-                      : (videos.isEmpty
-                          ? _buildEmptyState(context, provider)
-                          : _buildResponsiveFeed(context, provider, videos)),
+                Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: Colors.amberAccent.withValues(alpha: 0.14),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.pause_circle_filled_rounded, color: Colors.amberAccent, size: 56),
+                ),
+                const SizedBox(height: 18),
+                const Text(
+                  'Time for a Break!',
+                  style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  msg,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white70, fontSize: 14, height: 1.4),
+                ),
+                const SizedBox(height: 22),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: KidColors.primary,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  onPressed: () => provider.syncFromCloud(force: true),
+                  icon: const Icon(Icons.refresh_rounded, size: 18),
+                  label: const Text('Check Again', style: TextStyle(fontWeight: FontWeight.w700)),
                 ),
               ],
             ),
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 

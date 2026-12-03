@@ -804,6 +804,7 @@ class _KidShortsFeedScreenState extends State<KidShortsFeedScreen> with TickerPr
                       ))
                 : (isEmbed
                     ? KidEmbedPlayer(
+                        key: ValueKey('short_${video.id}_${video.effectiveYoutubeId}'),
                         youtubeId: video.effectiveYoutubeId,
                         autoPlay: isCurrent,
                         isMuted: _isMuted,

@@ -1,8 +1,9 @@
 ---
 import '../styles/global.css';
 import { UploadPage } from '../components/UploadPage';
-import { getDbData } from '../lib/db';
+import { getDatabase, getDbData } from '../lib/db';
 import { getAuthenticatedParent } from '../lib/auth';
+import { ensureFamilyForUser } from '../lib/familyContext';
 
 // Verify authentic server-side parent session
 const auth = await getAuthenticatedParent(Astro);
@@ -10,7 +11,9 @@ if (!auth || auth.user?.role !== 'parent') {
   return Astro.redirect('/login?redirect=/upload');
 }
 
-const data = await getDbData(Astro);
+const db = await getDatabase(Astro);
+const familyId = db ? await ensureFamilyForUser(db, String(auth.user.id), auth.user.name) : 'default_family';
+const data = await getDbData(Astro, undefined, familyId);
 ---
 
 <!doctype html>

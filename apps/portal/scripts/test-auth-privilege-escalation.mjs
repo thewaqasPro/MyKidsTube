@@ -229,13 +229,14 @@ async function runTests() {
     }
 
     // -------------------------------------------------------------
-    // R2: Public Registration Disabled & Route Audit
+    // R2: Public Parent Sign-Up Enabled (with isolated Family) & Route Audit
     // -------------------------------------------------------------
-    console.log('\n--- R2: Testing Registration Disabled & Route Audit ---');
+    console.log('\n--- R2: Testing Parent Sign-Up Isolation & Route Audit ---');
 
-    // 1. POST /api/auth/sign-up/email with fresh email must return 404 (disabled) and NO session
+    // 1. POST /api/auth/sign-up/email creates a parent account with its own isolated family
+    //    and ignores any attacker-supplied role override
     {
-      const freshEmail = `attacker_${Date.now()}@evil.test`;
+      const freshEmail = `parent_${Date.now()}@kidstube.test`;
       const res = await fetch(`${BASE_URL}/api/auth/sign-up/email`, {
         method: 'POST',
         headers: {
@@ -243,29 +244,25 @@ async function runTests() {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          name: 'Attacker',
+          name: 'New Parent',
           email: freshEmail,
           password: 'SuperSecretPassword123!',
+          role: 'admin',
         }),
       });
 
-      assert.equal(res.status, 404, `Expected 404 for /api/auth/sign-up/email, got ${res.status}`);
-      const body = await res.json().catch(() => ({}));
-      assert.equal(body.error, 'signup_disabled', `Expected error: 'signup_disabled', got ${body.error}`);
-      assert.equal(res.headers.get('set-cookie'), null, 'Expected NO set-cookie header on blocked sign-up');
-
-      // Verify no user was created in SQLite
-      const count = execSync(`sqlite3 "${SQLITE_DB}" "SELECT COUNT(*) FROM user WHERE email = '${freshEmail}';"`)
+      assert.ok(res.status === 200 || res.status === 201, `Expected 200/201 for /api/auth/sign-up/email, got ${res.status}`);
+      const role = execSync(`sqlite3 "${SQLITE_DB}" "SELECT role FROM user WHERE email = '${freshEmail}';"`)
         .toString()
         .trim();
-      assert.equal(count, '0', 'Attacker user must NOT exist in the database');
-      console.log('  ✅ POST /api/auth/sign-up/email rejected with 404 signup_disabled (no user created)');
+      assert.equal(role, 'parent', 'New parent signup must be locked to role=parent (ignoring client role override)');
+      runSql(`DELETE FROM session WHERE user_id IN (SELECT id FROM user WHERE email = '${freshEmail}'); DELETE FROM user WHERE email = '${freshEmail}';`);
+      console.log('  ✅ POST /api/auth/sign-up/email created isolated parent account and ignored role override');
     }
 
     // 2. Disallowed routes under /api/auth/* are blocked with 404
     {
       const disallowed = [
-        { method: 'POST', path: '/api/auth/sign-up' },
         { method: 'POST', path: '/api/auth/reset-password' },
         { method: 'POST', path: '/api/auth/change-password' },
         { method: 'GET', path: '/api/auth/admin' },

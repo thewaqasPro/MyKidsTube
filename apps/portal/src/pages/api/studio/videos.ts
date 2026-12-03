@@ -1,8 +1,8 @@
 import type { APIRoute } from 'astro';
-import { requireParent } from '@/lib/parentAuth';
 import { getCorsHeaders, handleOptions } from '@/lib/cors';
-import { getDrizzleDb } from '@/db';
+import { getDrizzle } from '@/db';
 import { CatalogService } from '@/features/catalog/catalog.service';
+import { bumpFamilySyncVersion, resolveParentContext } from '@/lib/familyContext';
 
 const ALLOWED_STATUSES = new Set(['pending_download', 'ready', 'error']);
 
@@ -11,24 +11,17 @@ export const OPTIONS: APIRoute = async ({ request }) => {
 };
 
 export const GET: APIRoute = async (context) => {
-  const authErr = await requireParent(context);
-  if (authErr) return authErr;
+  const { ctx, errorResponse } = await resolveParentContext(context);
+  if (errorResponse || !ctx) return errorResponse!;
 
   const corsHeaders = getCorsHeaders(context.request, {
     methods: ['GET', 'PATCH', 'DELETE', 'OPTIONS'],
     isStateChanging: false,
   });
 
-  const drizzleDb = await getDrizzleDb(context);
-  if (!drizzleDb) {
-    return new Response(JSON.stringify({ error: 'Database unavailable' }), {
-      status: 503,
-      headers: { 'Content-Type': 'application/json', ...corsHeaders },
-    });
-  }
-
   try {
-    const videos = await CatalogService.listVideos(drizzleDb);
+    const drizzleDb = getDrizzle(ctx.db);
+    const videos = await CatalogService.listVideos(drizzleDb, ctx.familyId);
     return new Response(JSON.stringify(videos), {
       status: 200,
       headers: { 'Content-Type': 'application/json', ...corsHeaders },
@@ -47,8 +40,8 @@ export const POST: APIRoute = async (context) => {
 };
 
 export const DELETE: APIRoute = async (context) => {
-  const authErr = await requireParent(context);
-  if (authErr) return authErr;
+  const { ctx, errorResponse } = await resolveParentContext(context);
+  if (errorResponse || !ctx) return errorResponse!;
 
   const corsHeaders = getCorsHeaders(context.request, {
     methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
@@ -88,17 +81,11 @@ export const DELETE: APIRoute = async (context) => {
       });
     }
 
-    const drizzleDb = await getDrizzleDb(context);
-    if (!drizzleDb) {
-      return new Response(JSON.stringify({ error: 'Database unavailable' }), {
-        status: 503,
-        headers: { 'Content-Type': 'application/json', ...corsHeaders },
-      });
-    }
+    const drizzleDb = getDrizzle(ctx.db);
 
     if (ids.length === 1) {
       const singleId = ids[0];
-      const res = await CatalogService.deleteVideo(drizzleDb, singleId, context);
+      const res = await CatalogService.deleteVideo(drizzleDb, singleId, context, ctx.familyId);
       if (res.notFound || !res.success) {
         return new Response(
           JSON.stringify({
@@ -112,9 +99,11 @@ export const DELETE: APIRoute = async (context) => {
         );
       }
 
+      const syncVersion = await bumpFamilySyncVersion(ctx.db, ctx.familyId);
       return new Response(
         JSON.stringify({
           success: true,
+          sync_version: syncVersion,
           message: 'Video deleted successfully',
           deleted_ids: [singleId],
           vps_cleanup: res.vpsCleanup,
@@ -126,11 +115,13 @@ export const DELETE: APIRoute = async (context) => {
       );
     }
 
-    const res = await CatalogService.deleteVideos(drizzleDb, ids, context);
+    const res = await CatalogService.deleteVideos(drizzleDb, ids, context, ctx.familyId);
+    const syncVersion = res.deletedCount > 0 ? await bumpFamilySyncVersion(ctx.db, ctx.familyId) : undefined;
 
     return new Response(
       JSON.stringify({
         success: true,
+        sync_version: syncVersion,
         message: `Successfully deleted ${res.deletedCount} video(s) from catalog`,
         deleted_ids: res.deletedIds,
         vps_cleanup: res.vpsCleanup,
@@ -150,8 +141,8 @@ export const DELETE: APIRoute = async (context) => {
 };
 
 export const PATCH: APIRoute = async (context) => {
-  const authErr = await requireParent(context);
-  if (authErr) return authErr;
+  const { ctx, errorResponse } = await resolveParentContext(context);
+  if (errorResponse || !ctx) return errorResponse!;
 
   const corsHeaders = getCorsHeaders(context.request, {
     methods: ['GET', 'PATCH', 'DELETE', 'OPTIONS'],
@@ -177,17 +168,11 @@ export const PATCH: APIRoute = async (context) => {
       });
     }
 
-    const drizzleDb = await getDrizzleDb(context);
-    if (!drizzleDb) {
-      return new Response(JSON.stringify({ error: 'Database unavailable' }), {
-        status: 503,
-        headers: { 'Content-Type': 'application/json', ...corsHeaders },
-      });
-    }
+    const drizzleDb = getDrizzle(ctx.db);
+    await CatalogService.updateVideoStatus(drizzleDb, id, status, ctx.familyId);
+    const syncVersion = await bumpFamilySyncVersion(ctx.db, ctx.familyId);
 
-    await CatalogService.updateVideoStatus(drizzleDb, id, status);
-
-    return new Response(JSON.stringify({ success: true, message: `Status updated to ${status}` }), {
+    return new Response(JSON.stringify({ success: true, sync_version: syncVersion, message: `Status updated to ${status}` }), {
       status: 200,
       headers: { 'Content-Type': 'application/json', ...corsHeaders },
     });

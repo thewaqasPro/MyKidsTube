@@ -6,6 +6,7 @@ import { eq } from 'drizzle-orm';
 import { getDrizzle } from '../db';
 import * as schema from '../db/schema';
 import { getEnv } from './env';
+import { ensureFamilyForUser } from './familyContext';
 
 let devEphemeralSecret: string | null = null;
 
@@ -52,18 +53,32 @@ export function getAuth(env: any, request?: Request) {
     baseURL: env.BETTER_AUTH_URL || (typeof process !== 'undefined' ? process.env?.BETTER_AUTH_URL : undefined) || origin,
     emailAndPassword: {
       enabled: true,
-      disableSignUp: true,
-      autoSignIn: false,
+      disableSignUp: false,
+      autoSignIn: true,
     },
     user: {
       additionalFields: {
         role: {
           type: 'string',
-          defaultValue: 'unapproved',
+          defaultValue: 'parent',
+          input: false,
         },
         pinHash: {
           type: 'string',
           required: false,
+        },
+      },
+    },
+    databaseHooks: {
+      user: {
+        create: {
+          after: async (createdUser) => {
+            try {
+              await ensureFamilyForUser(env.DB, createdUser.id, createdUser.name);
+            } catch (hookErr) {
+              console.warn('Failed to provision default family on user creation:', hookErr);
+            }
+          },
         },
       },
     },

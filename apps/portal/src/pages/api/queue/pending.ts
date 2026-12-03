@@ -1,22 +1,22 @@
 import type { APIRoute } from 'astro';
 import { getPendingVideos } from '../../../lib/db';
-import { requireParent } from '../../../lib/parentAuth';
 import { getCorsHeaders, handleOptions } from '../../../lib/cors';
+import { resolveParentContext } from '../../../lib/familyContext';
 
 export const OPTIONS: APIRoute = async ({ request }) => {
   return handleOptions(request, ['GET', 'OPTIONS']);
 };
 
 export const GET: APIRoute = async (context) => {
-  const authErr = await requireParent(context);
-  if (authErr) return authErr;
+  const { ctx, errorResponse } = await resolveParentContext(context);
+  if (errorResponse || !ctx) return errorResponse!;
 
   const corsHeaders = getCorsHeaders(context.request, { methods: ['GET', 'OPTIONS'], isStateChanging: false });
 
   try {
     const url = new URL(context.request.url);
     const format = url.searchParams.get('format');
-    const pending = await getPendingVideos(context);
+    const pending = await getPendingVideos(context, ctx.familyId);
 
     if (format === 'txt') {
       const urls = pending

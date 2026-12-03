@@ -4,6 +4,7 @@ export const watchEvents = sqliteTable(
   'watch_events',
   {
     id: text('id').primaryKey(),
+    familyId: text('family_id').default('default_family'),
     videoId: text('video_id').notNull(),
     deviceId: text('device_id').default('kids_tablet'),
     profileId: text('profile_id').default('kids_all'),

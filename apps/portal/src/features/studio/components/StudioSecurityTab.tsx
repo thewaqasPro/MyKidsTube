@@ -7,6 +7,7 @@ import {
 import { SecurityPasskeysCard } from './SecurityPasskeysCard';
 import { SecurityPinGateCard } from './SecurityPinGateCard';
 import { SecuritySessionsCard } from './SecuritySessionsCard';
+import { RemoteFamilyControlsCard } from './RemoteFamilyControlsCard';
 
 export interface StudioSecurityTabProps {
   currentUser?: {
@@ -146,6 +147,9 @@ export const StudioSecurityTab: React.FC<StudioSecurityTabProps> = ({
           </div>
         )}
       </div>
+
+      {/* SECTION 0: REMOTE KID DEVICE RULES & PROFILES */}
+      <RemoteFamilyControlsCard />
 
       {/* SECTION 1: BIOMETRIC PASSKEYS */}
       <SecurityPasskeysCard

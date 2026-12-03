@@ -27,6 +27,21 @@ class VpsApiService {
     return (base ?? Options()).copyWith(headers: headers);
   }
 
+  String? _extractTokenFromResponse(Response res) {
+    final headerToken = res.headers.value('set-auth-token');
+    if (headerToken != null && headerToken.trim().isNotEmpty) {
+      return headerToken.trim();
+    }
+    if (res.data is Map<String, dynamic>) {
+      final data = res.data as Map<String, dynamic>;
+      final token = data['token'] ?? (data['session'] is Map ? data['session']['token'] : null);
+      if (token != null && token.toString().trim().isNotEmpty) {
+        return token.toString().trim();
+      }
+    }
+    return null;
+  }
+
   Future<bool> checkHealth(String baseUrl) async {
     try {
       final cleanUrl = _normalizeUrl(baseUrl);
@@ -34,6 +49,260 @@ class VpsApiService {
       return res.statusCode == 200;
     } catch (_) {
       return false;
+    }
+  }
+
+  // --- Parent Master Account Authentication (Better-Auth Bearer) ---
+  Future<Map<String, dynamic>> signUpParent(
+    String baseUrl, {
+    required String name,
+    required String email,
+    required String password,
+  }) async {
+    try {
+      final cleanUrl = _normalizeUrl(baseUrl);
+      final res = await _dio.post(
+        '$cleanUrl/api/auth/sign-up/email',
+        data: {
+          'name': name.trim(),
+          'email': email.trim(),
+          'password': password,
+        },
+        options: Options(headers: {'Content-Type': 'application/json', 'Origin': cleanUrl}),
+      );
+      if (res.statusCode == 200 || res.statusCode == 201) {
+        final token = _extractTokenFromResponse(res);
+        final data = res.data is Map<String, dynamic> ? Map<String, dynamic>.from(res.data) : <String, dynamic>{};
+        return {
+          'success': true,
+          'token': token,
+          'user': data['user'],
+        };
+      }
+      return {'success': false, 'error': 'Registration failed (${res.statusCode})'};
+    } on DioException catch (e) {
+      final msg = e.response?.data is Map ? (e.response?.data['message'] ?? e.response?.data['error']) : null;
+      return {'success': false, 'error': msg?.toString() ?? 'Could not create parent account'};
+    } catch (e) {
+      return {'success': false, 'error': e.toString()};
+    }
+  }
+
+  Future<Map<String, dynamic>> signInParent(
+    String baseUrl, {
+    required String email,
+    required String password,
+  }) async {
+    try {
+      final cleanUrl = _normalizeUrl(baseUrl);
+      final res = await _dio.post(
+        '$cleanUrl/api/auth/sign-in/email',
+        data: {
+          'email': email.trim(),
+          'password': password,
+        },
+        options: Options(headers: {'Content-Type': 'application/json', 'Origin': cleanUrl}),
+      );
+      if (res.statusCode == 200) {
+        final token = _extractTokenFromResponse(res);
+        final data = res.data is Map<String, dynamic> ? Map<String, dynamic>.from(res.data) : <String, dynamic>{};
+        return {
+          'success': true,
+          'token': token,
+          'user': data['user'],
+        };
+      }
+      return {'success': false, 'error': 'Sign-in failed (${res.statusCode})'};
+    } on DioException catch (e) {
+      final msg = e.response?.data is Map ? (e.response?.data['message'] ?? e.response?.data['error']) : null;
+      return {'success': false, 'error': msg?.toString() ?? 'Invalid email or password'};
+    } catch (e) {
+      return {'success': false, 'error': e.toString()};
+    }
+  }
+
+  Future<void> signOutParent(String baseUrl) async {
+    try {
+      final cleanUrl = _normalizeUrl(baseUrl);
+      await _dio.post(
+        '$cleanUrl/api/auth/sign-out',
+        data: {},
+        options: _authOptions(Options(headers: {'Origin': cleanUrl})),
+      );
+    } catch (_) {}
+  }
+
+  // --- Parent Remote Control APIs ---
+  Future<Map<String, dynamic>?> fetchParentOverview(String baseUrl) async {
+    try {
+      final cleanUrl = _normalizeUrl(baseUrl);
+      final res = await _dio.get(
+        '$cleanUrl/api/v1/parent/overview',
+        options: _authOptions(),
+      );
+      if (res.statusCode == 200 && res.data is Map<String, dynamic>) {
+        return res.data as Map<String, dynamic>;
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<Map<String, dynamic>> pairKidDevice(
+    String baseUrl, {
+    required String pairingCode,
+    String? profileId,
+    String? deviceName,
+  }) async {
+    try {
+      final cleanUrl = _normalizeUrl(baseUrl);
+      final res = await _dio.post(
+        '$cleanUrl/api/v1/devices/pair',
+        data: {
+          'pairing_code': pairingCode.trim(),
+          if (profileId != null && profileId.isNotEmpty) 'profile_id': profileId,
+          if (deviceName != null && deviceName.trim().isNotEmpty) 'device_name': deviceName.trim(),
+        },
+        options: _authOptions(Options(headers: {'Origin': cleanUrl})),
+      );
+      if (res.statusCode == 200 && res.data is Map<String, dynamic>) {
+        return Map<String, dynamic>.from(res.data as Map<String, dynamic>);
+      }
+      return {'success': false, 'error': 'Pairing failed'};
+    } on DioException catch (e) {
+      final err = e.response?.data is Map ? e.response?.data['error'] : null;
+      return {'success': false, 'error': err?.toString() ?? 'Could not pair device'};
+    } catch (e) {
+      return {'success': false, 'error': e.toString()};
+    }
+  }
+
+  Future<bool> unpairKidDevice(String baseUrl, String deviceId) async {
+    try {
+      final cleanUrl = _normalizeUrl(baseUrl);
+      final res = await _dio.delete(
+        '$cleanUrl/api/studio/devices',
+        data: {'id': deviceId},
+        options: _authOptions(Options(headers: {'Origin': cleanUrl})),
+      );
+      return res.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<Map<String, dynamic>?> updateRemoteSettings(
+    String baseUrl,
+    Map<String, dynamic> settingsPatch,
+  ) async {
+    try {
+      final cleanUrl = _normalizeUrl(baseUrl);
+      final res = await _dio.put(
+        '$cleanUrl/api/v1/parent/settings',
+        data: settingsPatch,
+        options: _authOptions(Options(headers: {'Origin': cleanUrl})),
+      );
+      if (res.statusCode == 200 && res.data is Map<String, dynamic>) {
+        return res.data as Map<String, dynamic>;
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<Map<String, dynamic>?> createRemoteProfile(
+    String baseUrl, {
+    required String name,
+    String avatarIcon = 'bear',
+    String ageBracket = 'all',
+  }) async {
+    try {
+      final cleanUrl = _normalizeUrl(baseUrl);
+      final res = await _dio.post(
+        '$cleanUrl/api/v1/parent/profiles',
+        data: {
+          'name': name,
+          'avatar_icon': avatarIcon,
+          'age_bracket': ageBracket,
+        },
+        options: _authOptions(Options(headers: {'Origin': cleanUrl})),
+      );
+      if (res.statusCode == 200 && res.data is Map<String, dynamic>) {
+        return res.data as Map<String, dynamic>;
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<bool> deleteRemoteProfile(String baseUrl, String profileId) async {
+    try {
+      final cleanUrl = _normalizeUrl(baseUrl);
+      final res = await _dio.delete(
+        '$cleanUrl/api/v1/parent/profiles?id=${Uri.encodeComponent(profileId)}',
+        options: _authOptions(Options(headers: {'Origin': cleanUrl})),
+      );
+      return res.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> batchAddCloudVideos(
+    String baseUrl,
+    List<Map<String, dynamic>> items, {
+    String categoryId = 'cartoons',
+    List<String>? allowedProfileIds,
+  }) async {
+    if (items.isEmpty) return true;
+    try {
+      final cleanUrl = _normalizeUrl(baseUrl);
+      final res = await _dio.post(
+        '$cleanUrl/api/queue/add',
+        data: {
+          'category_id': categoryId,
+          if (allowedProfileIds != null) 'allowed_profile_ids': allowedProfileIds,
+          'items': items,
+        },
+        options: _authOptions(Options(headers: {'Origin': cleanUrl})),
+      );
+      return res.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // --- Kid Device Cloud Sync ---
+  Future<Map<String, dynamic>?> fetchCloudSync(
+    String baseUrl, {
+    int? sinceVersion,
+    String? profileId,
+  }) async {
+    try {
+      final cleanUrl = _normalizeUrl(baseUrl);
+      final params = <String>[];
+      if (sinceVersion != null) params.add('since_version=$sinceVersion');
+      if (profileId != null && profileId.isNotEmpty) params.add('profile_id=${Uri.encodeComponent(profileId)}');
+      final query = params.isNotEmpty ? '?${params.join('&')}' : '';
+
+      final res = await _dio.get(
+        '$cleanUrl/api/v1/sync$query',
+        options: _authOptions(),
+      );
+      if (res.statusCode == 200 && res.data is Map<String, dynamic>) {
+        return res.data as Map<String, dynamic>;
+      }
+      return null;
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 401) {
+        return {'unauthorized': true};
+      }
+      return null;
+    } catch (_) {
+      return null;
     }
   }
 
@@ -134,7 +403,7 @@ class VpsApiService {
           'quality': quality,
           'allowed_profile_ids': allowedProfileIds,
         },
-        options: _authOptions(),
+        options: _authOptions(Options(headers: {'Origin': cleanUrl})),
       );
       return res.statusCode == 200;
     } catch (_) {
@@ -148,8 +417,8 @@ class VpsApiService {
       final cleanUrl = _normalizeUrl(baseUrl);
       final idsParam = videoIds.join(',');
       final res = await _dio.delete(
-        '$cleanUrl/api/studio/videos?ids=$idsParam',
-        options: _authOptions(),
+        '$cleanUrl/api/studio/videos?ids=${Uri.encodeComponent(idsParam)}',
+        options: _authOptions(Options(headers: {'Origin': cleanUrl})),
       );
       return res.statusCode == 200;
     } catch (_) {
@@ -164,7 +433,7 @@ class VpsApiService {
       final res = await _dio.post(
         '$cleanUrl/api/metrics/watch',
         data: {'events': events},
-        options: _authOptions(),
+        options: _authOptions(Options(headers: {'Origin': cleanUrl})),
       );
       if (res.statusCode == 200 && res.data is Map<String, dynamic>) {
         return res.data as Map<String, dynamic>;
@@ -198,7 +467,6 @@ class VpsApiService {
       trimmed = trimmed.substring(0, trimmed.length - 1);
     }
     if (trimmed.startsWith('http://')) {
-      // Warn on explicit http://
       // ignore: avoid_print
       print('⚠️ Warning: Using explicit cleartext HTTP connection for $trimmed');
       return trimmed;

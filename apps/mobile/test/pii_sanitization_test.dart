@@ -30,16 +30,22 @@ class CapturingSyncApiService extends Fake implements VpsApiService {
 }
 
 class FakePiiDatabaseService extends Fake implements DatabaseService {
+  final Map<String, String> _settings;
   final List<Map<String, dynamic>> _watchEvents = [];
   final List<ChildProfile> _profiles = [
     ChildProfile(id: 'kid_alice', name: 'Alice', avatarIcon: 'bear', ageBracket: 'preschool'),
   ];
 
-  @override
-  Future<String?> getSetting(String key) async => null;
+  FakePiiDatabaseService([Map<String, String>? initialSettings])
+      : _settings = Map<String, String>.from(initialSettings ?? {'device_id': 'dev_public_123'});
 
   @override
-  Future<void> setSetting(String key, String value) async {}
+  Future<String?> getSetting(String key) async => _settings[key];
+
+  @override
+  Future<void> setSetting(String key, String value) async {
+    _settings[key] = value;
+  }
 
   @override
   Future<bool> getAutoplayEnabled() async => true;
@@ -156,8 +162,8 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('Prompt F11 — PII Sanitization in Watch Event Sync', () {
-    test('syncWatchEventsToServer drops profile_name and replaces device_id with pairing token', () async {
-      final db = FakePiiDatabaseService();
+    test('syncWatchEventsToServer drops profile_name, strips raw hardware device_id, and never leaks auth token', () async {
+      final db = FakePiiDatabaseService({'device_id': 'dev_public_123'});
       final api = CapturingSyncApiService();
       final storage = FakeSecureStorage({'device_auth_token': 'pair_tok_998877'});
 
@@ -191,9 +197,10 @@ void main() {
       expect(sentEvent.containsKey('profile_name'), isFalse,
           reason: 'profile_name is PII and must be stripped before outgoing POST');
 
-      // 2. device_id must be replaced with the pairing auth token (NEVER raw device name)
-      expect(sentEvent['device_id'], equals('pair_tok_998877'),
-          reason: 'device_id must be replaced with pairing auth token');
+      // 2. device_id must use the public device ID, NEVER the raw hardware name or secret bearer token
+      expect(sentEvent['device_id'], equals('dev_public_123'),
+          reason: 'device_id must use public device ID');
+      expect(sentEvent['device_id'], isNot(equals('pair_tok_998877')));
       expect(sentEvent['device_id'], isNot(equals('raw_hardware_tablet_name')));
       expect(sentEvent['device_id'], isNot(equals('Kids Tablet')));
 
@@ -212,6 +219,32 @@ void main() {
       // 4. Local watch recording & db state remain intact (not corrupted by sync)
       final unsyncedAfter = await db.getUnsyncedWatchEvents();
       expect(unsyncedAfter, isEmpty, reason: 'Event marked synced after successful POST');
+    });
+
+    test('syncWatchEventsToServer falls back to unpaired rather than leaking device_auth_token when device_id unset', () async {
+      final db = FakePiiDatabaseService({});
+      final api = CapturingSyncApiService();
+      final storage = FakeSecureStorage({'device_auth_token': 'pair_tok_secret_only'});
+
+      final provider = AppProvider(
+        db: db,
+        api: api,
+        secureStorage: storage,
+      );
+      await provider.init();
+
+      await provider.recordWatchSession(
+        videoId: 'vid_secret_2',
+        videoTitle: 'Counting 123',
+        categoryId: 'learning',
+        secondsWatched: 60,
+        videoDuration: 120,
+      );
+
+      final result = await provider.syncWatchEventsToServer();
+      expect(result['success'], isTrue);
+      expect(api.capturedEvents.single['device_id'], equals('unpaired'));
+      expect(api.capturedEvents.single['device_id'], isNot(equals('pair_tok_secret_only')));
     });
   });
 }

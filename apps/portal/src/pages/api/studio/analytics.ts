@@ -1,29 +1,20 @@
 import type { APIRoute } from 'astro';
-import { getDatabase } from '@/lib/db';
-import { requireParent } from '@/lib/parentAuth';
 import { getCorsHeaders, handleOptions } from '@/lib/cors';
 import { AnalyticsService } from '@/features/analytics/analytics.service';
+import { resolveParentContext } from '@/lib/familyContext';
 
 export const OPTIONS: APIRoute = async ({ request }) => {
   return handleOptions(request, ['GET', 'OPTIONS']);
 };
 
 export const GET: APIRoute = async (context) => {
-  const authErr = await requireParent(context);
-  if (authErr) return authErr;
+  const { ctx, errorResponse } = await resolveParentContext(context);
+  if (errorResponse || !ctx) return errorResponse!;
 
   const corsHeaders = getCorsHeaders(context.request, {
     methods: ['GET', 'OPTIONS'],
     isStateChanging: false,
   });
-
-  const db = await getDatabase(context);
-  if (!db) {
-    return new Response(JSON.stringify({ error: 'database_unavailable' }), {
-      status: 500,
-      headers: { 'Content-Type': 'application/json', ...corsHeaders },
-    });
-  }
 
   try {
     const url = new URL(context.request.url);
@@ -31,7 +22,8 @@ export const GET: APIRoute = async (context) => {
     const profileId = url.searchParams.get('profile_id') || 'all';
     const range = url.searchParams.get('range') || '7d';
 
-    const report = await AnalyticsService.getAnalyticsReport(db, {
+    const report = await AnalyticsService.getAnalyticsReport(ctx.db, {
+      familyId: ctx.familyId,
       deviceId,
       profileId,
       range,

@@ -23,8 +23,15 @@ export function getCorsHeaders(
     const isCloudflare = origin.endsWith('.workers.dev') || origin.endsWith('.pages.dev');
     const isWaqasDomain = origin.includes('waqas.pro');
     const isHostMatch = host ? origin.includes(host) : false;
+    const extraOriginsRaw =
+      (typeof process !== 'undefined' ? process.env?.ALLOWED_ORIGINS : undefined) || '';
+    const extraOrigins = extraOriginsRaw
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const isExtraAllowed = extraOrigins.some((allowed) => origin === allowed || origin.endsWith(allowed));
 
-    if (isLocalhost || isCloudflare || isWaqasDomain || isHostMatch) {
+    if (isLocalhost || isCloudflare || isWaqasDomain || isHostMatch || isExtraAllowed) {
       isAllowed = true;
     }
   }

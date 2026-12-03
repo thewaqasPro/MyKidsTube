@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'providers/app_provider.dart';
 import 'screens/kid_home_screen.dart';
+import 'screens/parent_dashboard_screen.dart';
 import 'utils/constants.dart';
 
 void main() async {
@@ -33,12 +34,13 @@ class KidsTubeApp extends StatefulWidget {
   State<KidsTubeApp> createState() => _KidsTubeAppState();
 }
 
-class _KidsTubeAppState extends State<KidsTubeApp> {
+class _KidsTubeAppState extends State<KidsTubeApp> with WidgetsBindingObserver {
   bool _hasStartedInit = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_hasStartedInit) {
         _hasStartedInit = true;
@@ -46,6 +48,24 @@ class _KidsTubeAppState extends State<KidsTubeApp> {
         provider.init();
       }
     });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    final provider = Provider.of<AppProvider>(context, listen: false);
+    if (provider.isLoading) return;
+    if (provider.isParentRemoteMode) {
+      provider.refreshParentOverview();
+    } else if (provider.isDevicePaired) {
+      provider.syncFromCloud();
+    }
   }
 
   @override
@@ -58,6 +78,9 @@ class _KidsTubeAppState extends State<KidsTubeApp> {
         builder: (context, provider, _) {
           if (provider.isLoading) {
             return const KidsTubeSplashScreen();
+          }
+          if (provider.isParentRemoteMode) {
+            return const ParentDashboardScreen(isUsingDefaultPinOverride: false);
           }
           return const KidHomeScreen();
         },

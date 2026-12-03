@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../providers/app_provider.dart';
 import '../utils/constants.dart';
 import 'kid_home_screen.dart';
+import 'parent_account_auth_screen.dart';
 import 'parent_security_screen.dart';
 
 class DevicePairingScreen extends StatefulWidget {
@@ -260,6 +261,28 @@ class _DevicePairingScreenState extends State<DevicePairingScreen> {
                   ],
 
                   const SizedBox(height: 32),
+
+                  // Option to sign in on Parent's own phone for remote management
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.amberAccent,
+                      foregroundColor: Colors.black,
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const ParentAccountAuthScreen()),
+                      );
+                    },
+                    icon: const Icon(Icons.family_restroom_rounded, size: 18),
+                    label: const Text(
+                      "I'm a Parent — Sign In to Manage Kids",
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+
+                  const SizedBox(height: 12),
 
                   // Option to continue in standalone mode
                   OutlinedButton.icon(

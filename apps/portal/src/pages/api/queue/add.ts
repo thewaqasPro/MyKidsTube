@@ -1,24 +1,24 @@
 import type { APIRoute } from 'astro';
-import { getDatabase, extractYoutubeId, isValidYoutubeHost, fetchYoutubeOembed, upsertVideo } from '../../../lib/db';
+import { extractYoutubeId, isValidYoutubeHost, fetchYoutubeOembed, upsertVideo } from '../../../lib/db';
 import { getR2Bucket } from '../../../lib/r2';
-import { requireParent } from '../../../lib/parentAuth';
 import { getCorsHeaders, handleOptions } from '../../../lib/cors';
+import { bumpFamilySyncVersion, resolveParentContext } from '../../../lib/familyContext';
 
 export const OPTIONS: APIRoute = async ({ request }) => {
   return handleOptions(request, ['POST', 'OPTIONS']);
 };
 
 export const POST: APIRoute = async (context) => {
-  const authErr = await requireParent(context);
-  if (authErr) return authErr;
+  const { ctx, errorResponse } = await resolveParentContext(context);
+  if (errorResponse || !ctx) return errorResponse!;
 
   const corsHeaders = getCorsHeaders(context.request, { methods: ['POST', 'OPTIONS'], isStateChanging: true });
 
   try {
     const body = (await context.request.json().catch(() => ({}))) as Record<string, any>;
     const categoryId = body.category_id || 'cartoons';
-    const profileIds: string[] = body.allowed_profile_ids || ['kids_all'];
-    const db = await getDatabase(context);
+    const profileIds: string[] = Array.isArray(body.allowed_profile_ids) ? body.allowed_profile_ids : [];
+    const db = ctx.db;
     const addedVideos: any[] = [];
 
     // Mode A: Direct pre-parsed items (e.g. from playlist inspection preview)
@@ -36,9 +36,12 @@ export const POST: APIRoute = async (context) => {
         const isShortUrl = sourceUrl.includes('/shorts/');
         const targetCategory = (!isShortUrl && categoryId === 'shorts') ? 'cartoons' : categoryId;
 
-        if (db) {
-          await upsertVideo(db, {
+        const rowId = await upsertVideo(
+          db,
+          {
             id: vidId,
+            youtubeId: vidId,
+            familyId: ctx.familyId,
             title,
             duration: 0,
             durationFormatted: '--:--',
@@ -50,11 +53,12 @@ export const POST: APIRoute = async (context) => {
             quality: '720p',
             status: 'pending_download',
             allowedProfileIds: profileIds,
-          });
-        }
+          },
+          context
+        );
 
         addedVideos.push({
-          id: vidId,
+          id: rowId || vidId,
           youtube_id: vidId,
           title,
           channel_name: channelName,
@@ -63,16 +67,18 @@ export const POST: APIRoute = async (context) => {
         });
       }
 
+      const syncVersion = await bumpFamilySyncVersion(db, ctx.familyId);
+
       // Warm thumbnails in R2 for first batch asynchronously
       try {
         const r2 = await getR2Bucket(context);
         if (r2) {
           Promise.all(
             addedVideos.slice(0, 10).map(async (v) => {
-              const r2Key = `thumbs/${v.id}.webp`;
+              const r2Key = `thumbs/${v.youtube_id}.webp`;
               const exists = await r2.get(r2Key).catch(() => null);
               if (!exists) {
-                const ytThumb = await fetch(`https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`, {
+                const ytThumb = await fetch(`https://i.ytimg.com/vi/${v.youtube_id}/hqdefault.jpg`, {
                   signal: AbortSignal.timeout(4000),
                 }).catch(() => null);
                 if (ytThumb && ytThumb.ok) {
@@ -88,6 +94,7 @@ export const POST: APIRoute = async (context) => {
       return new Response(
         JSON.stringify({
           success: true,
+          sync_version: syncVersion,
           count: addedVideos.length,
           videos: addedVideos,
           message: `${addedVideos.length} video(s) added to kids catalog!`,
@@ -176,9 +183,12 @@ export const POST: APIRoute = async (context) => {
         thumbnail_url: `https://i.ytimg.com/vi/${item.ytId}/hqdefault.jpg`,
       };
 
-      if (db) {
-        await upsertVideo(db, {
+      const rowId = await upsertVideo(
+        db,
+        {
           id: item.ytId,
+          youtubeId: item.ytId,
+          familyId: ctx.familyId,
           title: meta.title,
           duration: 0,
           durationFormatted: '--:--',
@@ -190,11 +200,12 @@ export const POST: APIRoute = async (context) => {
           quality: '720p',
           status: 'pending_download',
           allowedProfileIds: profileIds,
-        });
-      }
+        },
+        context
+      );
 
       addedVideos.push({
-        id: item.ytId,
+        id: rowId || item.ytId,
         youtube_id: item.ytId,
         title: meta.title,
         channel_name: meta.channel_name,
@@ -203,16 +214,18 @@ export const POST: APIRoute = async (context) => {
       });
     }
 
+    const syncVersion = await bumpFamilySyncVersion(db, ctx.familyId);
+
     // Warm thumbnails in R2 for first batch asynchronously
     try {
       const r2 = await getR2Bucket(context);
       if (r2) {
         Promise.all(
           addedVideos.slice(0, 10).map(async (v) => {
-            const r2Key = `thumbs/${v.id}.webp`;
+            const r2Key = `thumbs/${v.youtube_id}.webp`;
             const exists = await r2.get(r2Key).catch(() => null);
             if (!exists) {
-              const ytThumb = await fetch(`https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`, {
+              const ytThumb = await fetch(`https://i.ytimg.com/vi/${v.youtube_id}/hqdefault.jpg`, {
                 signal: AbortSignal.timeout(4000),
               }).catch(() => null);
               if (ytThumb && ytThumb.ok) {
@@ -228,6 +241,7 @@ export const POST: APIRoute = async (context) => {
     return new Response(
       JSON.stringify({
         success: true,
+        sync_version: syncVersion,
         count: addedVideos.length,
         videos: addedVideos,
         message: `${addedVideos.length} video(s) added to kids catalog!`,
