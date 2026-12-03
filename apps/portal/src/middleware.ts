@@ -1,3 +1,4 @@
+import './lib/reflect-shim';
 import { defineMiddleware } from 'astro:middleware';
 import { getAuthenticatedParent } from './lib/auth';
 

@@ -1,3 +1,4 @@
+import './reflect-shim';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from '@better-auth/drizzle-adapter';
 import { bearer } from 'better-auth/plugins';
