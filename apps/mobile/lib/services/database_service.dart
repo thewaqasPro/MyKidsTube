@@ -936,6 +936,17 @@ class DatabaseService {
     await setSetting('skip_intro_seconds', seconds.toString());
   }
 
+  // --- Multi-Kid Profiles Feature Flag (Disabled by Default) ---
+  Future<bool> getMultiProfilesEnabled() async {
+    final val = await getSetting('multi_profiles_enabled');
+    if (val == null) return false; // Disabled by default
+    return val == 'true';
+  }
+
+  Future<void> setMultiProfilesEnabled(bool enabled) async {
+    await setSetting('multi_profiles_enabled', enabled ? 'true' : 'false');
+  }
+
   // --- Favorites (Per-Profile) ---
   Future<void> toggleFavorite(String videoId, {String? profileId}) async {
     try {

@@ -12,6 +12,7 @@ export interface KidsTopBarProps {
   profiles?: ChildProfile[];
   selectedProfileId?: string;
   onProfileSelect?: (id: string) => void;
+  multiProfilesEnabled?: boolean;
 }
 
 export const KidsTopBar: React.FC<KidsTopBarProps> = ({
@@ -24,6 +25,7 @@ export const KidsTopBar: React.FC<KidsTopBarProps> = ({
   profiles = [],
   selectedProfileId,
   onProfileSelect,
+  multiProfilesEnabled = false,
 }) => {
   const [localQuery, setLocalQuery] = useState(searchQuery);
   const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
@@ -201,55 +203,57 @@ export const KidsTopBar: React.FC<KidsTopBarProps> = ({
               <span className="hidden sm:inline">Parent Studio</span>
             </a>
 
-            {/* Kid Profile Badge with Joyful Rainbow Glow & Dropdown */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => profiles.length > 0 && setIsProfileMenuOpen((prev) => !prev)}
-                className="w-9 h-9 rounded-full bg-gradient-to-tr from-coral via-sun to-bubblegum p-0.5 shadow-md shadow-coral/20 shrink-0 cursor-pointer focus:outline-none hover:scale-105 transition-transform"
-                title={selectedProfile ? `Profile: ${selectedProfile.name}` : 'Kid Profile'}
-              >
-                <div className="w-full h-full bg-surface rounded-full flex items-center justify-center text-text-primary text-[13px] font-display font-bold">
-                  {selectedProfile?.name ? selectedProfile.name.charAt(0).toUpperCase() : '⭐'}
-                </div>
-              </button>
-
-              {isProfileMenuOpen && profiles.length > 0 && (
-                <>
-                  <div
-                    className="fixed inset-0 z-40"
-                    onClick={() => setIsProfileMenuOpen(false)}
-                  />
-                  <div className="absolute right-0 mt-2 w-48 bg-surface border-2 border-border rounded-2xl shadow-xl z-50 p-1.5 animate-in fade-in zoom-in-95 duration-100">
-                    <div className="px-3 py-1.5 text-[11px] font-extrabold uppercase tracking-wider text-text-muted">
-                      Switch Profile
-                    </div>
-                    {profiles.map((p) => {
-                      const isSelected = p.id === selectedProfileId;
-                      return (
-                        <button
-                          key={p.id}
-                          onClick={() => {
-                            onProfileSelect?.(p.id);
-                            setIsProfileMenuOpen(false);
-                          }}
-                          className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-                            isSelected
-                              ? 'bg-coral/15 text-coral'
-                              : 'text-text-secondary hover:text-text-primary hover:bg-surface-elevated'
-                          }`}
-                        >
-                          <div className="w-6 h-6 rounded-full bg-gradient-to-tr from-coral to-sun flex items-center justify-center text-white text-[11px] font-display font-black">
-                            {p.name.charAt(0).toUpperCase()}
-                          </div>
-                          <span className="truncate">{p.name}</span>
-                        </button>
-                      );
-                    })}
+            {/* Kid Profile Badge with Joyful Rainbow Glow & Optional Multi-Profile Dropdown */}
+            {multiProfilesEnabled && profiles.length > 0 && (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setIsProfileMenuOpen((prev) => !prev)}
+                  className="w-9 h-9 rounded-full bg-gradient-to-tr from-coral via-sun to-bubblegum p-0.5 shadow-md shadow-coral/20 shrink-0 cursor-pointer focus:outline-none hover:scale-105 transition-transform"
+                  title={selectedProfile ? `Profile: ${selectedProfile.name}` : 'Kid Profile'}
+                >
+                  <div className="w-full h-full bg-surface rounded-full flex items-center justify-center text-text-primary text-[13px] font-display font-bold">
+                    {selectedProfile?.name ? selectedProfile.name.charAt(0).toUpperCase() : '⭐'}
                   </div>
-                </>
-              )}
-            </div>
+                </button>
+
+                {isProfileMenuOpen && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-40"
+                      onClick={() => setIsProfileMenuOpen(false)}
+                    />
+                    <div className="absolute right-0 mt-2 w-48 bg-surface border-2 border-border rounded-2xl shadow-xl z-50 p-1.5 animate-in fade-in zoom-in-95 duration-100">
+                      <div className="px-3 py-1.5 text-[11px] font-extrabold uppercase tracking-wider text-text-muted">
+                        Switch Profile
+                      </div>
+                      {profiles.map((p) => {
+                        const isSelected = p.id === selectedProfileId;
+                        return (
+                          <button
+                            key={p.id}
+                            onClick={() => {
+                              onProfileSelect?.(p.id);
+                              setIsProfileMenuOpen(false);
+                            }}
+                            className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                              isSelected
+                                ? 'bg-coral/15 text-coral'
+                                : 'text-text-secondary hover:text-text-primary hover:bg-surface-elevated'
+                            }`}
+                          >
+                            <div className="w-6 h-6 rounded-full bg-gradient-to-tr from-coral to-sun flex items-center justify-center text-white text-[11px] font-display font-black">
+                              {p.name.charAt(0).toUpperCase()}
+                            </div>
+                            <span className="truncate">{p.name}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
           </div>
         </>
       )}

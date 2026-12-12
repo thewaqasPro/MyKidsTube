@@ -45,6 +45,7 @@ class _KidShortsFeedScreenState extends State<KidShortsFeedScreen> with TickerPr
   bool _isTimeUp = false;
 
   bool _isRightDrawerOpen = false;
+  bool _isActionCenterOpen = false;
 
   AppOrientationMode _savedOrientationMode = AppOrientationMode.auto;
 
@@ -161,7 +162,6 @@ class _KidShortsFeedScreenState extends State<KidShortsFeedScreen> with TickerPr
     }
   }
 
-  // ignore: unused_element
   void _toggleMute() {
     setState(() {
       _isMuted = !_isMuted;
@@ -409,9 +409,13 @@ class _KidShortsFeedScreenState extends State<KidShortsFeedScreen> with TickerPr
     final padding = mediaQuery.padding;
 
     return PopScope(
-      canPop: !_isLocked && !_isRightDrawerOpen,
+      canPop: !_isLocked && !_isRightDrawerOpen && !_isActionCenterOpen,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
+        if (_isActionCenterOpen) {
+          setState(() => _isActionCenterOpen = false);
+          return;
+        }
         if (_isRightDrawerOpen) {
           setState(() => _isRightDrawerOpen = false);
           return;
@@ -422,7 +426,7 @@ class _KidShortsFeedScreenState extends State<KidShortsFeedScreen> with TickerPr
         body: GestureDetector(
           behavior: HitTestBehavior.translucent,
           onHorizontalDragEnd: (details) {
-            if (_isLocked) return;
+            if (_isLocked || _isActionCenterOpen) return;
             final velocity = details.primaryVelocity ?? 0;
             if (velocity < -260) {
               // Swipe left -> open right suggestions drawer
@@ -441,7 +445,7 @@ class _KidShortsFeedScreenState extends State<KidShortsFeedScreen> with TickerPr
               PageView.builder(
                 controller: _pageController,
                 scrollDirection: Axis.vertical,
-                physics: (_isLocked || _isTimeUp || _isRightDrawerOpen)
+                physics: (_isLocked || _isTimeUp || _isRightDrawerOpen || _isActionCenterOpen)
                     ? const NeverScrollableScrollPhysics()
                     : const BouncingScrollPhysics(),
                 itemCount: null,
@@ -472,61 +476,33 @@ class _KidShortsFeedScreenState extends State<KidShortsFeedScreen> with TickerPr
                   ),
                 ),
 
-              // 3. Floating Action Buttons (Column in portrait, Row RTL at top in landscape)
+              // 3a. Action Center Scrim (tap outside to close)
+              if (_isActionCenterOpen && !_isLocked && !_isRightDrawerOpen)
+                Positioned.fill(
+                  child: GestureDetector(
+                    key: const Key('shorts_action_center_scrim'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => setState(() => _isActionCenterOpen = false),
+                    child: Container(color: Colors.black.withValues(alpha: 0.45)),
+                  ),
+                ),
+
+              // 3b. Single Compact Action Center Trigger + Expandable Panel
               if (!_isLocked && !_isRightDrawerOpen)
                 Positioned(
                   right: padding.right + 12,
                   top: padding.top + (isLandscape ? 8 : 10),
-                  child: isLandscape
-                      ? Row(
-                          mainAxisSize: MainAxisSize.min,
-                          textDirection: TextDirection.rtl,
-                          children: [
-                            _buildActionIcon(
-                              icon: Icons.arrow_back_rounded,
-                              tooltip: 'Exit',
-                              onTap: () => Navigator.of(context).pop(),
-                            ),
-                            const SizedBox(width: 10),
-                            _buildAvatarActionIcon(provider),
-                            const SizedBox(width: 10),
-                            _buildActionIcon(
-                              icon: Icons.lock_outline_rounded,
-                              tooltip: 'Lock screen',
-                              onTap: () => setState(() => _isLocked = true),
-                            ),
-                            const SizedBox(width: 10),
-                            _buildActionIcon(
-                              icon: Icons.playlist_play_rounded,
-                              tooltip: 'Up Next',
-                              onTap: () => setState(() => _isRightDrawerOpen = true),
-                            ),
-                          ],
-                        )
-                      : Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            _buildActionIcon(
-                              icon: Icons.arrow_back_rounded,
-                              tooltip: 'Exit',
-                              onTap: () => Navigator.of(context).pop(),
-                            ),
-                            const SizedBox(height: 10),
-                            _buildAvatarActionIcon(provider),
-                            const SizedBox(height: 10),
-                            _buildActionIcon(
-                              icon: Icons.lock_outline_rounded,
-                              tooltip: 'Lock screen',
-                              onTap: () => setState(() => _isLocked = true),
-                            ),
-                            const SizedBox(height: 10),
-                            _buildActionIcon(
-                              icon: Icons.playlist_play_rounded,
-                              tooltip: 'Up Next',
-                              onTap: () => setState(() => _isRightDrawerOpen = true),
-                            ),
-                          ],
-                        ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _buildActionCenterTrigger(),
+                      if (_isActionCenterOpen) ...[
+                        const SizedBox(height: 10),
+                        _buildActionCenterPanel(context, provider),
+                      ],
+                    ],
+                  ),
                 ),
 
               // 4. Right Suggestion Drawer (Overlay)
@@ -566,7 +542,10 @@ class _KidShortsFeedScreenState extends State<KidShortsFeedScreen> with TickerPr
               TouchLockOverlay(
                 isLocked: _isLocked,
                 showLockButton: false,
-                onLock: () => setState(() => _isLocked = true),
+                onLock: () => setState(() {
+                  _isLocked = true;
+                  _isActionCenterOpen = false;
+                }),
                 onUnlock: () => setState(() => _isLocked = false),
               ),
 
@@ -582,62 +561,201 @@ class _KidShortsFeedScreenState extends State<KidShortsFeedScreen> with TickerPr
     );
   }
 
-  Widget _buildActionIcon({
-    required IconData icon,
-    required String tooltip,
-    required VoidCallback onTap,
-    Color iconColor = Colors.white,
-  }) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(22),
-        onTap: onTap,
-        child: Container(
-          width: 42,
-          height: 42,
-          decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.65),
-            shape: BoxShape.circle,
-            border: Border.all(color: Colors.white24, width: 0.8),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.35),
-                blurRadius: 6,
+  Widget _buildActionCenterTrigger() {
+    return Tooltip(
+      message: _isActionCenterOpen ? 'Close Action Center' : 'Action Center',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          key: const Key('shorts_action_center_trigger'),
+          borderRadius: BorderRadius.circular(24),
+          onTap: () => setState(() => _isActionCenterOpen = !_isActionCenterOpen),
+          child: Container(
+            height: 42,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(
+              color: _isActionCenterOpen
+                  ? KidColors.primary.withValues(alpha: 0.92)
+                  : Colors.black.withValues(alpha: 0.62),
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(
+                color: _isActionCenterOpen ? Colors.white54 : Colors.white24,
+                width: 0.9,
               ),
-            ],
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.35),
+                  blurRadius: 8,
+                ),
+              ],
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  _isActionCenterOpen ? Icons.close_rounded : Icons.tune_rounded,
+                  color: Colors.white,
+                  size: 20,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  _isActionCenterOpen ? 'Close' : 'Actions',
+                  style: const TextStyle(
+                    fontFamily: 'Roboto',
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
           ),
-          child: Icon(icon, color: iconColor, size: 21),
         ),
       ),
     );
   }
 
-  Widget _buildAvatarActionIcon(AppProvider provider) {
+  Widget _buildActionCenterPanel(BuildContext context, AppProvider provider) {
+    return Container(
+      key: const Key('shorts_action_center_panel'),
+      width: 214,
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: KidColors.cardDark.withValues(alpha: 0.96),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.white24, width: 1.0),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.55),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Padding(
+            padding: EdgeInsets.only(left: 8, right: 8, top: 2, bottom: 6),
+            child: Text(
+              'Action Center',
+              style: TextStyle(
+                fontFamily: 'Roboto',
+                color: Colors.white70,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.4,
+              ),
+            ),
+          ),
+          _buildActionCenterItem(
+            icon: Icons.arrow_back_rounded,
+            label: 'Exit Shorts',
+            onTap: () {
+              setState(() => _isActionCenterOpen = false);
+              Navigator.of(context).pop();
+            },
+          ),
+          _buildActionCenterItem(
+            icon: Icons.lock_outline_rounded,
+            label: 'Lock Screen',
+            onTap: () => setState(() {
+              _isActionCenterOpen = false;
+              _isLocked = true;
+            }),
+          ),
+          _buildActionCenterItem(
+            icon: Icons.playlist_play_rounded,
+            label: 'Up Next',
+            onTap: () => setState(() {
+              _isActionCenterOpen = false;
+              _isRightDrawerOpen = true;
+            }),
+          ),
+          _buildActionCenterItem(
+            icon: _isMuted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+            label: _isMuted ? 'Unmute Audio' : 'Mute Audio',
+            onTap: () {
+              _toggleMute();
+              setState(() => _isActionCenterOpen = false);
+            },
+          ),
+          if (provider.multiProfilesEnabled) ...[
+            const Divider(color: Colors.white12, height: 12),
+            _buildActionCenterProfileItem(provider),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildActionCenterItem({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+  }) {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(22),
-        onTap: () => KidProfileSwitcherSheet.show(context),
-        child: Container(
-          width: 42,
-          height: 42,
-          decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.65),
-            shape: BoxShape.circle,
-            border: Border.all(color: Colors.white24, width: 0.8),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.35),
-                blurRadius: 6,
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+          child: Row(
+            children: [
+              Icon(icon, color: Colors.white, size: 20),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  label,
+                  style: const TextStyle(
+                    fontFamily: 'Roboto',
+                    color: Colors.white,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ),
             ],
           ),
-          child: Center(
-            child: ChildAvatar(
-              avatarIcon: provider.activeProfile?.avatarIcon ?? 'bear',
-              radius: 13,
-            ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildActionCenterProfileItem(AppProvider provider) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () {
+          setState(() => _isActionCenterOpen = false);
+          KidProfileSwitcherSheet.show(context);
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          child: Row(
+            children: [
+              ChildAvatar(
+                avatarIcon: provider.activeProfile?.avatarIcon ?? 'bear',
+                radius: 12,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  provider.activeProfile?.name ?? 'Switch Profile',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: 'Roboto',
+                    color: Colors.white,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -808,7 +926,7 @@ class _KidShortsFeedScreenState extends State<KidShortsFeedScreen> with TickerPr
                         youtubeId: video.effectiveYoutubeId,
                         autoPlay: isCurrent,
                         isMuted: _isMuted,
-                        scale: 1.14,
+                        scale: 1.0,
                         startSeconds: Provider.of<AppProvider>(context, listen: false).getStartSecondsFor(video),
                         shieldColor: KidColors.canvasDark,
                         onEnded: () => _onVideoFinished(index),

@@ -44,5 +44,9 @@ mobile:
 mobile-apk:
 	./scripts/build-apk.sh
 
+release:
+	@if [ -z "$(VERSION)" ]; then echo "Usage: make release VERSION=1.5.0 [TITLE='...']"; exit 1; fi
+	python3 ./scripts/release.py $(VERSION) $(if $(TITLE),--title "$(TITLE)",)
+
 test:
 	cd apps/mobile && flutter test

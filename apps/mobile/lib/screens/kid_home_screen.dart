@@ -655,11 +655,13 @@ class _KidHomeScreenState extends State<KidHomeScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Active Profile Header
+                // Active Profile Header (or Simple Kid Mode header when Multi-Profiles disabled)
                 Row(
                   children: [
                     ChildAvatar(
-                      avatarIcon: provider.activeProfile?.avatarIcon,
+                      avatarIcon: provider.multiProfilesEnabled
+                          ? provider.activeProfile?.avatarIcon
+                          : 'bear',
                       radius: 23,
                     ),
                     const SizedBox(width: 14),
@@ -668,7 +670,9 @@ class _KidHomeScreenState extends State<KidHomeScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            provider.activeProfile?.name ?? 'Kids Profile',
+                            provider.multiProfilesEnabled
+                                ? (provider.activeProfile?.name ?? 'Kids Profile')
+                                : 'MyKidsTube',
                             style: const TextStyle(
                               fontFamily: 'Roboto',
                               color: KidColors.textLight,
@@ -677,9 +681,11 @@ class _KidHomeScreenState extends State<KidHomeScreen> {
                             ),
                           ),
                           const SizedBox(height: 2),
-                          const Text(
-                            'Active Child Profile',
-                            style: TextStyle(
+                          Text(
+                            provider.multiProfilesEnabled
+                                ? 'Active Child Profile'
+                                : 'Safe Kids Mode',
+                            style: const TextStyle(
                               fontFamily: 'Roboto',
                               color: KidColors.textMuted,
                               fontSize: 12.5,
@@ -688,17 +694,18 @@ class _KidHomeScreenState extends State<KidHomeScreen> {
                         ],
                       ),
                     ),
-                    TextButton(
-                      style: TextButton.styleFrom(
-                        foregroundColor: KidColors.primary,
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    if (provider.multiProfilesEnabled)
+                      TextButton(
+                        style: TextButton.styleFrom(
+                          foregroundColor: KidColors.primary,
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        ),
+                        onPressed: () {
+                          Navigator.pop(context);
+                          KidProfileSwitcherSheet.show(context);
+                        },
+                        child: const Text('Switch', style: TextStyle(fontWeight: FontWeight.w600)),
                       ),
-                      onPressed: () {
-                        Navigator.pop(context);
-                        KidProfileSwitcherSheet.show(context);
-                      },
-                      child: const Text('Switch', style: TextStyle(fontWeight: FontWeight.w600)),
-                    ),
                   ],
                 ),
                 const SizedBox(height: 16),

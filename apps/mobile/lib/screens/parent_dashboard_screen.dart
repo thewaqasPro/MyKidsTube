@@ -14,6 +14,7 @@ import 'kid_home_screen.dart';
 import '../widgets/add_video_sheet.dart';
 import '../widgets/smart_cleanup_sheet.dart';
 import '../widgets/app_update_dialog.dart';
+import '../widgets/kid_profile_switcher_sheet.dart';
 
 class ParentDashboardScreen extends StatefulWidget {
   final bool? isUsingDefaultPinOverride;
@@ -32,7 +33,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
   final List<int> _tabHistory = [];
   bool _isUsingDefaultPin = false;
   bool _isSyncingFreshVideos = false;
-  String _appVersion = '1.4.0';
+  String _appVersion = '1.5.0';
 
   final List<String> _tabTitles = const [
     'Parent Command Center',
@@ -123,7 +124,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                 onPressed: _handleBack,
               ),
               actions: [
-                if (provider.activeProfile != null)
+                if (provider.multiProfilesEnabled && provider.activeProfile != null)
                   Padding(
                     padding: const EdgeInsets.only(right: 16),
                     child: Center(
@@ -785,8 +786,14 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Parent Cloud Account & Remote Kid Devices Card
-          _buildRemoteFamilyCard(context, provider),
+          // Keep active Cloud Family Sync card upfront when signed in
+          if (provider.isParentRemoteMode) ...[
+            _buildRemoteFamilyCard(context, provider),
+            const SizedBox(height: 12),
+          ],
+
+          // Multi-Kid Profiles Toggle Card (Optional, disabled by default)
+          _buildMultiProfileSettingsCard(context, provider),
 
           const SizedBox(height: 12),
 
@@ -809,42 +816,80 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
             },
           ),
 
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
 
-          // Device Storage & Media
-          _buildSettingsCard(
-            title: 'Device Storage & Media',
-            subtitle: 'Manage downloaded offline cache ($downloadedCount files) and free up disk space',
-            icon: Icons.folder_special_outlined,
-            iconColor: Colors.tealAccent,
-            badge: '$cachedMb MB',
-            onTap: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const ParentStorageScreen()),
-              );
-            },
+          // Collapsible Advanced & Self-Hosting Section
+          Card(
+            color: const Color(0xFF1E1E1E),
+            margin: EdgeInsets.zero,
+            clipBehavior: Clip.antiAlias,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: const BorderSide(color: Colors.white10),
+            ),
+            child: Theme(
+              data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+              child: ExpansionTile(
+                tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                iconColor: Colors.white70,
+                collapsedIconColor: Colors.white54,
+                leading: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Icon(Icons.tune_rounded, color: Colors.white70, size: 20),
+                ),
+                title: const Text(
+                  'Advanced & Self-Hosting',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                subtitle: const Text(
+                  'Cloud sync, offline storage, VPS server & updates',
+                  style: TextStyle(color: Colors.white54, fontSize: 11.5),
+                ),
+                children: [
+                  if (!provider.isParentRemoteMode) ...[
+                    _buildRemoteFamilyCard(context, provider),
+                    const SizedBox(height: 10),
+                  ],
+                  _buildSettingsCard(
+                    title: 'Device Storage & Media',
+                    subtitle: 'Manage downloaded offline cache ($downloadedCount files) and free up disk space',
+                    icon: Icons.folder_special_outlined,
+                    iconColor: Colors.tealAccent,
+                    badge: '$cachedMb MB',
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const ParentStorageScreen()),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  _buildSettingsCard(
+                    title: 'VPS Server Connection',
+                    subtitle: 'Optional: connect a private self-hosted Nginx backend',
+                    icon: Icons.dns_outlined,
+                    iconColor: isOnline ? Colors.greenAccent : Colors.white38,
+                    badge: isOnline ? 'Online' : 'Optional',
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const ParentServerScreen()),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  _buildAppUpdateCard(context, provider),
+                ],
+              ),
+            ),
           ),
-
-          const SizedBox(height: 12),
-
-          // VPS Server Connection
-          _buildSettingsCard(
-            title: 'VPS Server Connection',
-            subtitle: 'Optional: connect a private self-hosted Nginx backend',
-            icon: Icons.dns_outlined,
-            iconColor: isOnline ? Colors.greenAccent : Colors.white38,
-            badge: isOnline ? 'Online' : 'Optional',
-            onTap: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const ParentServerScreen()),
-              );
-            },
-          ),
-
-          const SizedBox(height: 12),
-
-          // App Updates & Version Card
-          _buildAppUpdateCard(context, provider),
 
           const SizedBox(height: 24),
 
@@ -1196,6 +1241,64 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
     );
   }
 
+  Widget _buildMultiProfileSettingsCard(BuildContext context, AppProvider provider) {
+    final activeName = provider.activeProfile?.name ?? 'Default';
+    return Card(
+      color: const Color(0xFF1E1E1E),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: Colors.white10),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              activeThumbColor: Colors.lightBlueAccent,
+              secondary: Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.lightBlueAccent.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(Icons.groups_rounded, color: Colors.lightBlueAccent, size: 20),
+              ),
+              title: const Text(
+                'Multi-Kid Profiles',
+                style: TextStyle(color: Colors.white, fontSize: 14.5, fontWeight: FontWeight.w700),
+              ),
+              subtitle: const Text(
+                'Optional: enable separate profiles & avatar switching for multiple kids (Disabled by default)',
+                style: TextStyle(color: Colors.white54, fontSize: 11.5),
+              ),
+              value: provider.multiProfilesEnabled,
+              onChanged: (val) => provider.setMultiProfilesEnabled(val),
+            ),
+            if (provider.multiProfilesEnabled) ...[
+              const Divider(color: Colors.white10, height: 14),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Active: $activeName (${provider.availableProfiles.length} profiles)',
+                    style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => KidProfileSwitcherSheet.show(context),
+                    icon: const Icon(Icons.switch_account_rounded, size: 16, color: Colors.lightBlueAccent),
+                    label: const Text('Manage Profiles', style: TextStyle(color: Colors.lightBlueAccent, fontSize: 12)),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildRemoteFamilyCard(BuildContext context, AppProvider provider) {
     if (!provider.isParentRemoteMode) {
       return _buildSettingsCard(
@@ -1338,22 +1441,24 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                 );
               }),
             ],
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Child Profiles (${provider.availableProfiles.length})',
-                    style: const TextStyle(color: Colors.white70, fontSize: 12.5, fontWeight: FontWeight.w700),
+            if (provider.multiProfilesEnabled) ...[
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Child Profiles (${provider.availableProfiles.length})',
+                      style: const TextStyle(color: Colors.white70, fontSize: 12.5, fontWeight: FontWeight.w700),
+                    ),
                   ),
-                ),
-                TextButton.icon(
-                  onPressed: () => _showAddChildProfileDialog(context, provider),
-                  icon: const Icon(Icons.person_add_alt_1_rounded, size: 16, color: Colors.lightBlueAccent),
-                  label: const Text('Add Child', style: TextStyle(color: Colors.lightBlueAccent, fontSize: 12)),
-                ),
-              ],
-            ),
+                  TextButton.icon(
+                    onPressed: () => _showAddChildProfileDialog(context, provider),
+                    icon: const Icon(Icons.person_add_alt_1_rounded, size: 16, color: Colors.lightBlueAccent),
+                    label: const Text('Add Child', style: TextStyle(color: Colors.lightBlueAccent, fontSize: 12)),
+                  ),
+                ],
+              ),
+            ],
           ],
         ),
       ),
@@ -1401,7 +1506,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                   labelStyle: TextStyle(color: Colors.white54),
                 ),
               ),
-              if (provider.availableProfiles.isNotEmpty) ...[
+              if (provider.multiProfilesEnabled && provider.availableProfiles.isNotEmpty) ...[
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
                   initialValue: selectedProfileId,

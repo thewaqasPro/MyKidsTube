@@ -113,10 +113,11 @@ class _ParentAnalyticsScreenState extends State<ParentAnalyticsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // 1. Child Profile Filter Selector Chips
-                  _buildProfileFilterSelector(profiles),
-
-                  const SizedBox(height: 16),
+                  // 1. Child Profile Filter Selector Chips (Only when Multi-Profiles enabled)
+                  if (provider.multiProfilesEnabled) ...[
+                    _buildProfileFilterSelector(profiles),
+                    const SizedBox(height: 16),
+                  ],
 
                   // 2. Cloudflare Zero-Quota Notice
                   Container(

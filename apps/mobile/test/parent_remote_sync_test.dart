@@ -496,6 +496,11 @@ void main() {
       await tester.tap(find.text('Settings'));
       await tester.pumpAndSettle();
 
+      final advancedTile = find.text('Advanced & Self-Hosting');
+      await tester.ensureVisible(advancedTile);
+      await tester.tap(advancedTile);
+      await tester.pumpAndSettle();
+
       expect(find.text('Parent Cloud Account & Remote Sync'), findsOneWidget);
     });
   });

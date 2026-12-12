@@ -13,19 +13,17 @@ void main() {
       embedContent = File('lib/widgets/kid_embed_player.dart').readAsStringSync();
     });
 
-    test('Prompt F3: _buildPortraitControls saves orientation and wasLandscape before entering landscape', () {
-      final portraitControlsIdx = playerContent.indexOf('Widget _buildPortraitControls');
-      final endControlsIdx = playerContent.indexOf('Widget _buildPortraitDetailsAndPlaylist', portraitControlsIdx);
-      final portraitBlock = playerContent.substring(portraitControlsIdx, endControlsIdx);
+    test('Prompt F3: _toggleOrientation saves orientation mode before entering landscape', () {
+      final toggleIdx = playerContent.indexOf('void _toggleOrientation(');
+      final endToggleIdx = playerContent.indexOf('void _exitFullscreen()', toggleIdx);
+      final toggleBlock = playerContent.substring(toggleIdx, endToggleIdx);
 
-      expect(portraitBlock.contains('_orientationModeBeforeFullscreen = provider.orientationMode;'), isTrue,
-          reason: '_buildPortraitControls must save orientation mode before forcing landscape');
-      expect(portraitBlock.contains('_wasLandscapeBeforeFullscreen = false;'), isTrue,
-          reason: '_buildPortraitControls must record that it originated from portrait mode');
-      expect(portraitBlock.contains('_toggleOrientation(toLandscape: true);'), isTrue,
-          reason: 'Must toggle orientation to landscape');
-      expect(portraitBlock.contains('setState(() => _isImmersiveLandscape = true);'), isTrue,
+      expect(toggleBlock.contains('_orientationModeBeforeFullscreen ??= provider.orientationMode;'), isTrue,
+          reason: '_toggleOrientation must save orientation mode before forcing landscape');
+      expect(toggleBlock.contains('_isImmersiveLandscape = true;'), isTrue,
           reason: 'Must set immersive landscape state');
+      expect(toggleBlock.contains('provider.setOrientationMode(AppOrientationMode.landscape);'), isTrue,
+          reason: 'Must switch provider to landscape orientation');
     });
 
     test('Prompt F3: _exitFullscreen restores _orientationModeBeforeFullscreen from either entry path', () {
@@ -68,19 +66,23 @@ void main() {
           reason: 'kid_shorts_feed_screen.dart must have zero zoom references');
     });
 
-    test('Prompt F4: Preserves 1.14 scale crop, controls=0, and shield coverage', () {
+    test('Prompt F4: Preserves un-zoomed scale 1.0, controls=0, and link shield coverage', () {
       expect(embedContent.contains('scale'), isTrue,
           reason: 'KidEmbedPlayer must retain scale parameter');
-      expect(playerContent.contains('scale: 1.14'), isTrue,
-          reason: 'kid_player_screen.dart must pass scale: 1.14');
-      expect(shortsContent.contains('scale: 1.14'), isTrue,
-          reason: 'kid_shorts_feed_screen.dart must pass scale: 1.14');
+      expect(playerContent.contains('scale: 1.0'), isTrue,
+          reason: 'kid_player_screen.dart must pass un-zoomed scale: 1.0');
+      expect(shortsContent.contains('scale: 1.0'), isTrue,
+          reason: 'kid_shorts_feed_screen.dart must pass un-zoomed scale: 1.0');
       expect(embedContent.contains('controls=0'), isTrue,
           reason: 'Embed iframe URL must retain controls=0');
-      expect(embedContent.contains('SHIELD 1: Dynamic Top'), isTrue,
-          reason: 'Top frosted shield must remain active');
-      expect(embedContent.contains('SHIELD 2: Dynamic Bottom'), isTrue,
-          reason: 'Bottom frosted shield must remain active');
+      expect(embedContent.contains('embed_top_link_shield'), isTrue,
+          reason: 'Top link shield must remain active');
+      expect(embedContent.contains('embed_bottom_link_shield'), isTrue,
+          reason: 'Bottom link shield must remain active');
+      expect(embedContent.contains('embed_watermark_link_shield'), isTrue,
+          reason: 'Bottom-right watermark link shield must remain active');
+      expect(embedContent.contains('embed_paused_link_shield'), isTrue,
+          reason: 'Paused overlay link shield must remain active');
     });
   });
 }

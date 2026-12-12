@@ -92,6 +92,11 @@ export const PUT: APIRoute = async (context) => {
       args.push(msg);
     }
 
+    if (body.multi_profiles_enabled !== undefined) {
+      updates.push('multi_profiles_enabled = ?');
+      args.push(body.multi_profiles_enabled ? 1 : 0);
+    }
+
     if (updates.length > 0) {
       args.push(ctx.familyId);
       await ctx.db

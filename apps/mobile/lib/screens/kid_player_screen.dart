@@ -12,9 +12,7 @@ import '../services/infinite_video_queue.dart';
 import '../utils/constants.dart';
 import '../widgets/child_avatar.dart';
 import '../widgets/touch_lock_overlay.dart';
-import '../widgets/video_card.dart';
 import '../widgets/kid_embed_player.dart';
-import '../widgets/orientation_mode_switch.dart';
 import '../widgets/player_suggestion_drawer.dart';
 import '../widgets/kid_profile_switcher_sheet.dart';
 import 'kid_shorts_feed_screen.dart';
@@ -44,6 +42,7 @@ class _KidPlayerScreenState extends State<KidPlayerScreen> {
   int _currentIndex = 0;
 
   bool _isRightDrawerOpen = false;
+  bool _isActionCenterOpen = false;
   double _horizontalDragOffset = 0.0;
 
   VideoPlayerController? _controller;
@@ -59,14 +58,12 @@ class _KidPlayerScreenState extends State<KidPlayerScreen> {
   bool _isMuted = false;
   bool _useEmbed = false;
   bool _isImmersiveLandscape = false;
-  bool _wasLandscapeBeforeFullscreen = false;
   AppOrientationMode? _orientationModeBeforeFullscreen;
   bool _didInitOrientation = false;
   AppOrientationMode _savedOrientationMode = AppOrientationMode.auto;
   GlobalKey<KidEmbedPlayerState> _embedPlayerKey = GlobalKey<KidEmbedPlayerState>();
   late final GlobalKey _nativePlayerKey = GlobalKey(debugLabel: 'kid_native_player');
-  // ignore: unused_field
-  String? _selectedRelatedCategory;
+  final ValueNotifier<Duration> _positionNotifier = ValueNotifier(Duration.zero);
   int _controllerGeneration = 0;
   VideoPlayerController? _inFlightController;
 
@@ -180,9 +177,9 @@ class _KidPlayerScreenState extends State<KidPlayerScreen> {
     final hasLocal = video.localFilePath != null && File(video.localFilePath!).existsSync();
     final shouldEmbed = forceEmbed || (!hasLocal && video.needsEmbed);
 
+    _positionNotifier.value = Duration.zero;
     setState(() {
       _currentVideo = video;
-      _selectedRelatedCategory = null;
       _useEmbed = shouldEmbed;
       _isInitialized = false;
       _hasError = false;
@@ -305,11 +302,11 @@ class _KidPlayerScreenState extends State<KidPlayerScreen> {
       }
       return;
     }
-    // Throttle progress updates to ~4Hz (250ms) to prevent per-tick UI jank
+    // Throttle scrubber updates to ~4Hz (250ms) via ValueNotifier without full-screen rebuilds
     final now = DateTime.now();
     if (_lastPlayerTickTime == null || now.difference(_lastPlayerTickTime!).inMilliseconds >= 250) {
       _lastPlayerTickTime = now;
-      setState(() {});
+      _positionNotifier.value = val.position;
     }
   }
 
@@ -364,15 +361,6 @@ class _KidPlayerScreenState extends State<KidPlayerScreen> {
     }
   }
 
-  // ignore: unused_element
-  void _playPreviousVideo() {
-    if (_pageController.hasClients && _currentIndex > 0) {
-      _pageController.previousPage(
-        duration: const Duration(milliseconds: 320),
-        curve: Curves.easeInOutCubic,
-      );
-    }
-  }
 
   void _jumpToVideo(int poolIndex) {
     if (_queue.pool.isEmpty) return;
@@ -471,12 +459,14 @@ class _KidPlayerScreenState extends State<KidPlayerScreen> {
     });
   }
 
-  // ignore: unused_element
   void _toggleMute() {
-    if (_controller == null) return;
     setState(() {
       _isMuted = !_isMuted;
-      _controller!.setVolume(_isMuted ? 0.0 : 1.0);
+      if (_useEmbed) {
+        _embedPlayerKey.currentState?.setMuted(_isMuted);
+      } else if (_controller != null) {
+        _controller!.setVolume(_isMuted ? 0.0 : 1.0);
+      }
     });
   }
 
@@ -503,9 +493,7 @@ class _KidPlayerScreenState extends State<KidPlayerScreen> {
       provider.setOrientationMode(_orientationModeBeforeFullscreen!);
       _orientationModeBeforeFullscreen = null;
     } else {
-      if (!_wasLandscapeBeforeFullscreen) {
-        _toggleOrientation(toLandscape: false);
-      }
+      _toggleOrientation(toLandscape: false);
     }
     setState(() => _isImmersiveLandscape = false);
   }
@@ -535,6 +523,7 @@ class _KidPlayerScreenState extends State<KidPlayerScreen> {
     _controller?.removeListener(_playerListener);
     _controller?.dispose();
     _controller = null;
+    _positionNotifier.dispose();
     _pageController.dispose();
 
     // Restore orientation based on the active preference
@@ -593,13 +582,16 @@ class _KidPlayerScreenState extends State<KidPlayerScreen> {
     final padding = mediaQuery.padding;
     final isLandscape = mediaQuery.orientation == Orientation.landscape;
 
-    final position = _controller?.value.position ?? Duration.zero;
     final duration = _controller?.value.duration ?? Duration.zero;
 
     return PopScope(
-      canPop: !_isLocked && !_isRightDrawerOpen,
+      canPop: !_isLocked && !_isRightDrawerOpen && !_isActionCenterOpen,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
+        if (_isActionCenterOpen) {
+          setState(() => _isActionCenterOpen = false);
+          return;
+        }
         if (_isRightDrawerOpen) {
           setState(() => _isRightDrawerOpen = false);
           return;
@@ -642,7 +634,7 @@ class _KidPlayerScreenState extends State<KidPlayerScreen> {
                 child: PageView.builder(
                   controller: _pageController,
                   scrollDirection: Axis.vertical,
-                  physics: (_isLocked || _isRightDrawerOpen)
+                  physics: (_isLocked || _isRightDrawerOpen || _isActionCenterOpen)
                       ? const NeverScrollableScrollPhysics()
                       : const PageScrollPhysics(),
                   itemCount: null,
@@ -673,99 +665,37 @@ class _KidPlayerScreenState extends State<KidPlayerScreen> {
                 Positioned.fill(
                   child: IgnorePointer(
                     ignoring: false,
-                    child: _buildControlsOverlay(context, position, duration, padding),
+                    child: _buildControlsOverlay(context, duration, padding),
                   ),
                 ),
 
-              // Floating Action Buttons (Column in portrait, Row RTL at top in landscape)
-              if (_showControls && !_isLocked && !_isRightDrawerOpen)
+              // Action Center Scrim (tap outside to close)
+              if (_isActionCenterOpen && !_isLocked && !_isRightDrawerOpen)
+                Positioned.fill(
+                  child: GestureDetector(
+                    key: const Key('player_action_center_scrim'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => setState(() => _isActionCenterOpen = false),
+                    child: Container(color: Colors.black.withValues(alpha: 0.45)),
+                  ),
+                ),
+
+              // Single Compact Action Center Trigger + Expandable Panel
+              if (!_isLocked && !_isRightDrawerOpen && (_showControls || _useEmbed || _isActionCenterOpen))
                 Positioned(
                   right: padding.right + 12,
                   top: padding.top + (isLandscape ? 8 : 14),
-                  child: isLandscape
-                      ? Row(
-                          mainAxisSize: MainAxisSize.min,
-                          textDirection: TextDirection.rtl,
-                          children: [
-                            _buildActionIcon(
-                              icon: Icons.arrow_back_rounded,
-                              tooltip: 'Exit',
-                              onTap: () {
-                                if (_isImmersiveLandscape) {
-                                  _exitFullscreen();
-                                }
-                                Navigator.of(context).pop();
-                              },
-                            ),
-                            const SizedBox(width: 10),
-                            _buildAvatarActionIcon(provider),
-                            const SizedBox(width: 10),
-                            _buildActionIcon(
-                              icon: Icons.stay_current_portrait_rounded,
-                              tooltip: 'Switch to Portrait',
-                              onTap: () {
-                                _toggleOrientation(toLandscape: false);
-                              },
-                            ),
-                            const SizedBox(width: 10),
-                            _buildActionIcon(
-                              icon: Icons.lock_outline_rounded,
-                              tooltip: 'Lock screen',
-                              onTap: () => setState(() {
-                                _isLocked = true;
-                                _showControls = false;
-                                _isRightDrawerOpen = false;
-                              }),
-                            ),
-                            const SizedBox(width: 10),
-                            _buildActionIcon(
-                              icon: Icons.playlist_play_rounded,
-                              tooltip: 'Up Next',
-                              onTap: () => setState(() => _isRightDrawerOpen = true),
-                            ),
-                          ],
-                        )
-                      : Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            _buildActionIcon(
-                              icon: Icons.arrow_back_rounded,
-                              tooltip: 'Exit',
-                              onTap: () {
-                                if (_isImmersiveLandscape) {
-                                  _exitFullscreen();
-                                }
-                                Navigator.of(context).pop();
-                              },
-                            ),
-                            const SizedBox(height: 10),
-                            _buildAvatarActionIcon(provider),
-                            const SizedBox(height: 10),
-                            _buildActionIcon(
-                              icon: Icons.stay_current_landscape_rounded,
-                              tooltip: 'Switch to Landscape',
-                              onTap: () {
-                                _toggleOrientation(toLandscape: true);
-                              },
-                            ),
-                            const SizedBox(height: 10),
-                            _buildActionIcon(
-                              icon: Icons.lock_outline_rounded,
-                              tooltip: 'Lock screen',
-                              onTap: () => setState(() {
-                                _isLocked = true;
-                                _showControls = false;
-                                _isRightDrawerOpen = false;
-                              }),
-                            ),
-                            const SizedBox(height: 10),
-                            _buildActionIcon(
-                              icon: Icons.playlist_play_rounded,
-                              tooltip: 'Up Next',
-                              onTap: () => setState(() => _isRightDrawerOpen = true),
-                            ),
-                          ],
-                        ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _buildActionCenterTrigger(),
+                      if (_isActionCenterOpen) ...[
+                        const SizedBox(height: 10),
+                        _buildActionCenterPanel(context, provider, isLandscape: isLandscape),
+                      ],
+                    ],
+                  ),
                 ),
 
               // ==========================================
@@ -797,6 +727,7 @@ class _KidPlayerScreenState extends State<KidPlayerScreen> {
                   _isLocked = true;
                   _showControls = false;
                   _isRightDrawerOpen = false;
+                  _isActionCenterOpen = false;
                 }),
                 onUnlock: () => setState(() {
                   _isLocked = false;
@@ -818,62 +749,283 @@ class _KidPlayerScreenState extends State<KidPlayerScreen> {
     );
   }
 
-  Widget _buildActionIcon({
-    required IconData icon,
-    required String tooltip,
-    required VoidCallback onTap,
-    Color iconColor = Colors.white,
-  }) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(22),
-        onTap: onTap,
-        child: Container(
-          width: 42,
-          height: 42,
-          decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.65),
-            shape: BoxShape.circle,
-            border: Border.all(color: Colors.white24, width: 0.8),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.35),
-                blurRadius: 6,
+  Widget _buildActionCenterTrigger() {
+    return Tooltip(
+      message: _isActionCenterOpen ? 'Close Action Center' : 'Action Center',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          key: const Key('player_action_center_trigger'),
+          borderRadius: BorderRadius.circular(24),
+          onTap: () {
+            setState(() {
+              _isActionCenterOpen = !_isActionCenterOpen;
+            });
+            if (!_isActionCenterOpen) {
+              _resetControlsTimer();
+            } else {
+              _hideControlsTimer?.cancel();
+            }
+          },
+          child: Container(
+            height: 42,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(
+              color: _isActionCenterOpen
+                  ? KidColors.primary.withValues(alpha: 0.92)
+                  : Colors.black.withValues(alpha: 0.62),
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(
+                color: _isActionCenterOpen ? Colors.white54 : Colors.white24,
+                width: 0.9,
               ),
-            ],
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.35),
+                  blurRadius: 8,
+                ),
+              ],
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  _isActionCenterOpen ? Icons.close_rounded : Icons.tune_rounded,
+                  color: Colors.white,
+                  size: 20,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  _isActionCenterOpen ? 'Close' : 'Actions',
+                  style: const TextStyle(
+                    fontFamily: 'Roboto',
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
           ),
-          child: Icon(icon, color: iconColor, size: 21),
         ),
       ),
     );
   }
 
-  Widget _buildAvatarActionIcon(AppProvider provider) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(22),
-        onTap: () => KidProfileSwitcherSheet.show(context),
-        child: Container(
-          width: 42,
-          height: 42,
-          decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.65),
-            shape: BoxShape.circle,
-            border: Border.all(color: Colors.white24, width: 0.8),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.35),
-                blurRadius: 6,
+  Widget _buildActionCenterPanel(
+    BuildContext context,
+    AppProvider provider, {
+    required bool isLandscape,
+  }) {
+    return Container(
+      key: const Key('player_action_center_panel'),
+      width: 224,
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: KidColors.cardDark.withValues(alpha: 0.96),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.white24, width: 1.0),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.55),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Padding(
+            padding: EdgeInsets.only(left: 8, right: 8, top: 2, bottom: 6),
+            child: Text(
+              'Action Center',
+              style: TextStyle(
+                fontFamily: 'Roboto',
+                color: Colors.white70,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.4,
+              ),
+            ),
+          ),
+          _buildActionCenterItem(
+            icon: Icons.arrow_back_rounded,
+            label: 'Exit Player',
+            onTap: () {
+              setState(() => _isActionCenterOpen = false);
+              if (_isImmersiveLandscape) {
+                _exitFullscreen();
+              }
+              Navigator.of(context).pop();
+            },
+          ),
+          _buildActionCenterItem(
+            icon: isLandscape
+                ? Icons.stay_current_portrait_rounded
+                : Icons.stay_current_landscape_rounded,
+            label: isLandscape ? 'Portrait Mode' : 'Landscape Mode',
+            onTap: () {
+              setState(() => _isActionCenterOpen = false);
+              _toggleOrientation(toLandscape: !isLandscape);
+            },
+          ),
+          _buildActionCenterItem(
+            icon: Icons.lock_outline_rounded,
+            label: 'Lock Screen',
+            onTap: () => setState(() {
+              _isActionCenterOpen = false;
+              _isLocked = true;
+              _showControls = false;
+              _isRightDrawerOpen = false;
+            }),
+          ),
+          _buildActionCenterItem(
+            icon: Icons.playlist_play_rounded,
+            label: 'Up Next',
+            onTap: () => setState(() {
+              _isActionCenterOpen = false;
+              _isRightDrawerOpen = true;
+            }),
+          ),
+          _buildActionCenterItem(
+            icon: _isMuted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+            label: _isMuted ? 'Unmute Audio' : 'Mute Audio',
+            onTap: () {
+              _toggleMute();
+              setState(() => _isActionCenterOpen = false);
+            },
+          ),
+          const Divider(color: Colors.white12, height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _buildActionCenterQuickSeek(
+                  icon: Icons.replay_10_rounded,
+                  label: '-10s',
+                  onTap: () => _seekRelative(-10),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _buildActionCenterQuickSeek(
+                  icon: Icons.forward_10_rounded,
+                  label: '+10s',
+                  onTap: () => _seekRelative(10),
+                ),
               ),
             ],
           ),
-          child: Center(
-            child: ChildAvatar(
-              avatarIcon: provider.activeProfile?.avatarIcon ?? 'bear',
-              radius: 13,
-            ),
+          if (provider.multiProfilesEnabled) ...[
+            const Divider(color: Colors.white12, height: 12),
+            _buildActionCenterProfileItem(provider),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildActionCenterItem({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+          child: Row(
+            children: [
+              Icon(icon, color: Colors.white, size: 20),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  label,
+                  style: const TextStyle(
+                    fontFamily: 'Roboto',
+                    color: Colors.white,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildActionCenterQuickSeek({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: Colors.white.withValues(alpha: 0.08),
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 7),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, color: Colors.white, size: 18),
+              const SizedBox(width: 4),
+              Text(
+                label,
+                style: const TextStyle(
+                  fontFamily: 'Roboto',
+                  color: Colors.white,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildActionCenterProfileItem(AppProvider provider) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () {
+          setState(() => _isActionCenterOpen = false);
+          KidProfileSwitcherSheet.show(context);
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          child: Row(
+            children: [
+              ChildAvatar(
+                avatarIcon: provider.activeProfile?.avatarIcon ?? 'bear',
+                radius: 12,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  provider.activeProfile?.name ?? 'Switch Profile',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: 'Roboto',
+                    color: Colors.white,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -882,7 +1034,6 @@ class _KidPlayerScreenState extends State<KidPlayerScreen> {
 
   Widget _buildControlsOverlay(
     BuildContext context,
-    Duration position,
     Duration duration,
     EdgeInsets padding,
   ) {
@@ -956,53 +1107,61 @@ class _KidPlayerScreenState extends State<KidPlayerScreen> {
                       ),
                     ),
                   ),
-                  _buildRedScrubber(position, duration),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  ValueListenableBuilder<Duration>(
+                    valueListenable: _positionNotifier,
+                    builder: (context, position, _) => Column(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
-                          '${_formatDuration(position)} / ${_formatDuration(duration)}',
-                          style: const TextStyle(
-                            fontFamily: 'Roboto',
-                            color: Colors.white70,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            // Toddler Lock quick button
-                            IconButton(
-                              visualDensity: VisualDensity.compact,
-                              icon: const Icon(Icons.lock_outline_rounded, color: Colors.white70, size: 18),
-                              tooltip: 'Lock screen',
-                              onPressed: () => setState(() {
-                                _isLocked = true;
-                                _showControls = false;
-                              }),
-                            ),
-                            // Orientation toggle button
-                            IconButton(
-                              visualDensity: VisualDensity.compact,
-                              icon: Icon(
-                                MediaQuery.of(context).orientation == Orientation.landscape
-                                    ? Icons.fullscreen_exit_rounded
-                                    : Icons.fullscreen_rounded,
-                                color: Colors.white70,
-                                size: 20,
+                        _buildRedScrubber(position, duration),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                '${_formatDuration(position)} / ${_formatDuration(duration)}',
+                                style: const TextStyle(
+                                  fontFamily: 'Roboto',
+                                  color: Colors.white70,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w500,
+                                ),
                               ),
-                              tooltip: MediaQuery.of(context).orientation == Orientation.landscape
-                                  ? 'Exit Fullscreen'
-                                  : 'Fullscreen',
-                              onPressed: () {
-                                final isLand = MediaQuery.of(context).orientation == Orientation.landscape;
-                                _toggleOrientation(toLandscape: !isLand);
-                              },
-                            ),
-                          ],
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  // Toddler Lock quick button
+                                  IconButton(
+                                    visualDensity: VisualDensity.compact,
+                                    icon: const Icon(Icons.lock_outline_rounded, color: Colors.white70, size: 18),
+                                    tooltip: 'Lock screen',
+                                    onPressed: () => setState(() {
+                                      _isLocked = true;
+                                      _showControls = false;
+                                    }),
+                                  ),
+                                  // Orientation toggle button
+                                  IconButton(
+                                    visualDensity: VisualDensity.compact,
+                                    icon: Icon(
+                                      MediaQuery.of(context).orientation == Orientation.landscape
+                                          ? Icons.fullscreen_exit_rounded
+                                          : Icons.fullscreen_rounded,
+                                      color: Colors.white70,
+                                      size: 20,
+                                    ),
+                                    tooltip: MediaQuery.of(context).orientation == Orientation.landscape
+                                        ? 'Exit Fullscreen'
+                                        : 'Fullscreen',
+                                    onPressed: () {
+                                      final isLand = MediaQuery.of(context).orientation == Orientation.landscape;
+                                      _toggleOrientation(toLandscape: !isLand);
+                                    },
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                     ),
@@ -1149,7 +1308,8 @@ class _KidPlayerScreenState extends State<KidPlayerScreen> {
                         youtubeId: _currentVideo.effectiveYoutubeId,
                         autoPlay: true,
                         isMuted: _isMuted,
-                        scale: 1.14,
+                        aspectRatio: 16 / 9,
+                        scale: 1.0,
                         startSeconds: Provider.of<AppProvider>(context, listen: false).getStartSecondsFor(_currentVideo),
                         onEnded: _handleEmbedEnded,
                         onVideoChanged: _handleEmbedVideoChanged,
@@ -1181,208 +1341,6 @@ class _KidPlayerScreenState extends State<KidPlayerScreen> {
     );
   }
 
-  // ignore: unused_element
-  Widget _buildFullscreenExitButton() {
-    return SafeArea(
-      child: GestureDetector(
-        onTap: _exitFullscreen,
-        child: Container(
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.6),
-            shape: BoxShape.circle,
-            border: Border.all(color: Colors.white24),
-          ),
-          child: const Icon(Icons.arrow_back_rounded, color: Colors.white, size: 22),
-        ),
-      ),
-    );
-  }
-
-  // ignore: unused_element
-  Widget _buildPortraitControls(Duration position, Duration duration) {
-    return Container(
-      color: Colors.black.withValues(alpha: 0.3),
-      child: Stack(
-        children: [
-          Center(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.replay_10_rounded, color: Colors.white, size: 28),
-                  onPressed: () => _seekRelative(-10),
-                ),
-                const SizedBox(width: 14),
-                GestureDetector(
-                  onTap: _togglePlayPause,
-                  child: Container(
-                    width: 54,
-                    height: 54,
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.65),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      _controller?.value.isPlaying == true ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                      color: Colors.white,
-                      size: 34,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 14),
-                IconButton(
-                  icon: const Icon(Icons.forward_10_rounded, color: Colors.white, size: 28),
-                  onPressed: () => _seekRelative(10),
-                ),
-              ],
-            ),
-          ),
-          Positioned(
-            bottom: 12,
-            right: 8,
-            child: IconButton(
-              visualDensity: VisualDensity.compact,
-              icon: const Icon(Icons.fullscreen_rounded, color: Colors.white, size: 24),
-              onPressed: () {
-                final provider = Provider.of<AppProvider>(context, listen: false);
-                _orientationModeBeforeFullscreen = provider.orientationMode;
-                _wasLandscapeBeforeFullscreen = false;
-                _toggleOrientation(toLandscape: true);
-                setState(() => _isImmersiveLandscape = true);
-              },
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ignore: unused_element
-  Widget _buildPortraitDetailsAndPlaylist(
-    List<VideoItem> relatedVideos,
-    Duration position,
-    Duration duration,
-  ) {
-    return Container(
-      color: KidColors.bgDark,
-      child: ListView(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        children: [
-          Text(
-            _cleanTitle,
-            style: const TextStyle(
-              fontFamily: 'Roboto',
-              color: KidColors.textLight,
-              fontSize: 14.5,
-              fontWeight: FontWeight.w500,
-              height: 1.3,
-            ),
-          ),
-          const SizedBox(height: 6),
-          if (!_useEmbed) ...[
-            Text(
-              '${_formatDuration(position)} / ${_formatDuration(duration)}${_currentVideo.fileSizeBytes > 0 ? " • ${(_currentVideo.fileSizeBytes / (1024 * 1024)).toStringAsFixed(1)} MB" : ""}',
-              style: const TextStyle(
-                fontFamily: 'Roboto',
-                color: KidColors.textMuted,
-                fontSize: 12,
-                fontWeight: FontWeight.w400,
-              ),
-            ),
-            const SizedBox(height: 10),
-          ],
-          ...relatedVideos.map((item) => Padding(
-                padding: const EdgeInsets.only(bottom: 16.0),
-                child: VideoCard(
-                  video: item,
-                  onTap: () => _initControllerForVideo(item),
-                ),
-              )),
-        ],
-      ),
-    );
-  }
-
-  // ignore: unused_element
-  Widget _buildFixedTopBar(
-    BuildContext context, {
-    required bool isLandscape,
-  }) {
-    return Container(
-      height: 40,
-      decoration: const BoxDecoration(
-        color: KidColors.canvasDark,
-        border: Border(
-          bottom: BorderSide(color: KidColors.borderDark, width: 0.8),
-        ),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Row(
-        children: [
-          IconButton(
-            visualDensity: VisualDensity.compact,
-            icon: const Icon(
-              Icons.arrow_back_rounded,
-              color: Colors.white,
-              size: 20,
-            ),
-            tooltip: 'Back',
-            onPressed: () => Navigator.of(context).pop(),
-          ),
-          const SizedBox(width: 4),
-          Expanded(
-            child: Text(
-              _cleanTitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontFamily: 'Roboto',
-                color: Colors.white,
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ),
-          const SizedBox(width: 4),
-          IconButton(
-            visualDensity: VisualDensity.compact,
-            icon: const Icon(
-              Icons.lock_outline_rounded,
-              color: Colors.white,
-              size: 20,
-            ),
-            tooltip: 'Lock Screen',
-            onPressed: () => setState(() {
-              _isLocked = true;
-              _showControls = false;
-            }),
-          ),
-          IconButton(
-            visualDensity: VisualDensity.compact,
-            icon: const Icon(
-              Icons.fullscreen_rounded,
-              color: Colors.white,
-              size: 20,
-            ),
-            tooltip: isLandscape ? 'Full Bleed Video' : 'Landscape Fullscreen',
-            onPressed: () {
-              final provider = Provider.of<AppProvider>(context, listen: false);
-              _orientationModeBeforeFullscreen = provider.orientationMode;
-              _wasLandscapeBeforeFullscreen = isLandscape;
-              if (isLandscape) {
-                setState(() => _isImmersiveLandscape = true);
-              } else {
-                _toggleOrientation(toLandscape: true);
-                setState(() => _isImmersiveLandscape = true);
-              }
-            },
-          ),
-          const OrientationModeSwitch(size: 20, color: Colors.white),
-        ],
-      ),
-    );
-  }
 
   Widget _buildPendingOrErrorState() {
     return Stack(
@@ -1494,7 +1452,9 @@ class _KidPlayerScreenState extends State<KidPlayerScreen> {
         min: 0.0,
         max: maxMs > 0 ? maxMs : 1.0,
         onChanged: (val) {
-          _controller?.seekTo(Duration(milliseconds: val.toInt()));
+          final target = Duration(milliseconds: val.toInt());
+          _positionNotifier.value = target;
+          _controller?.seekTo(target);
         },
       ),
     );

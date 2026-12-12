@@ -90,6 +90,9 @@ class AppProvider extends ChangeNotifier {
   bool _skipIntroShorts = false;
   int _skipIntroSeconds = 5;
 
+  // Optional Multi-Kid Profiles State (Disabled by default)
+  bool _multiProfilesEnabled = false;
+
   // Recommendation Engine State
   Map<String, VideoWatchMetric> _watchMetrics = {};
   int _sessionSeed = DateTime.now().millisecondsSinceEpoch;
@@ -149,6 +152,7 @@ class AppProvider extends ChangeNotifier {
   bool get skipIntroLongVideos => _skipIntroLongVideos;
   bool get skipIntroShorts => _skipIntroShorts;
   int get skipIntroSeconds => _skipIntroSeconds;
+  bool get multiProfilesEnabled => _multiProfilesEnabled;
   AppUpdateInfo? get availableUpdate => _availableUpdate;
   bool get isCheckingForUpdate => _isCheckingForUpdate;
 
@@ -360,6 +364,18 @@ class AppProvider extends ChangeNotifier {
     if (isParentRemoteMode) {
       unawaited(_api.updateRemoteSettings(_vpsUrl, {'skip_intro_seconds': seconds}));
     }
+  }
+
+  Future<void> setMultiProfilesEnabled(bool enabled) async {
+    _multiProfilesEnabled = enabled;
+    notifyListeners();
+    try {
+      await _db.setMultiProfilesEnabled(enabled);
+    } catch (_) {}
+    if (isParentRemoteMode) {
+      unawaited(_api.updateRemoteSettings(_vpsUrl, {'multi_profiles_enabled': enabled}));
+    }
+    await _loadFromLocalDb();
   }
 
   @visibleForTesting
@@ -591,11 +607,14 @@ class AppProvider extends ChangeNotifier {
         _autoplaySessionLimitMinutes = await _db.getAutoplaySessionLimitMinutes();
       } catch (_) {}
 
-      // 4d. Restore saved intro skip settings
+      // 4d. Restore saved intro skip & multi-profile settings
       try {
         _skipIntroLongVideos = await _db.getSkipIntroLongVideosEnabled();
         _skipIntroShorts = await _db.getSkipIntroShortsEnabled();
         _skipIntroSeconds = await _db.getSkipIntroSeconds();
+      } catch (_) {}
+      try {
+        _multiProfilesEnabled = await _db.getMultiProfilesEnabled();
       } catch (_) {}
     } catch (_) {
       // Graceful error recovery: avoid black screen
@@ -644,6 +663,9 @@ class AppProvider extends ChangeNotifier {
         _skipIntroLongVideos = await _db.getSkipIntroLongVideosEnabled();
         _skipIntroShorts = await _db.getSkipIntroShortsEnabled();
         _skipIntroSeconds = await _db.getSkipIntroSeconds();
+      } catch (_) {}
+      try {
+        _multiProfilesEnabled = await _db.getMultiProfilesEnabled();
       } catch (_) {}
       if (_activeProfile == null && _availableProfiles.isNotEmpty) {
         _activeProfile = _availableProfiles.first;
@@ -1705,6 +1727,11 @@ class AppProvider extends ChangeNotifier {
     }
     if (settings['remote_lock_message'] != null) {
       _remoteLockMessage = settings['remote_lock_message'].toString();
+    }
+    if (settings['multi_profiles_enabled'] != null) {
+      _multiProfilesEnabled =
+          settings['multi_profiles_enabled'] == true || settings['multi_profiles_enabled'] == 1;
+      try { await _db.setMultiProfilesEnabled(_multiProfilesEnabled); } catch (_) {}
     }
   }
 

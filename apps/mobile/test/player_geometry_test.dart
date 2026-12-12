@@ -255,20 +255,22 @@ void main() {
       await tester.pumpWidget(buildTestApp(provider: provider, video: video, screenSize: const Size(500, 900)));
       await tester.pump();
 
-      // PageView is present with vertical scrolling
+      // PageView is present with vertical scrolling and fills 100% of screen
       final pageViewFinder = find.byType(PageView);
       expect(pageViewFinder, findsOneWidget);
       final pageView = tester.widget<PageView>(pageViewFinder);
       expect(pageView.scrollDirection, equals(Axis.vertical));
+      final pageRect = tester.getRect(pageViewFinder);
+      expect(pageRect.width, equals(500.0));
+      expect(pageRect.height, equals(900.0));
 
-      // Video surface fills 100% of the screen
+      // Embedded player uses un-zoomed 16:9 aspect ratio centered within the viewport
       final embedFinder = find.byType(KidEmbedPlayer);
       expect(embedFinder, findsOneWidget);
       final playerRect = tester.getRect(embedFinder);
       expect(playerRect.left, equals(0.0));
-      expect(playerRect.top, equals(0.0));
       expect(playerRect.width, equals(500.0));
-      expect(playerRect.height, equals(900.0));
+      expect(playerRect.width / playerRect.height, closeTo(16 / 9, 0.02));
     });
 
     testWidgets('Landscape mode geometry: full-screen video with zero permanent sidebars or top bars', (tester) async {
@@ -285,14 +287,17 @@ void main() {
       await tester.pumpWidget(buildTestApp(provider: provider, video: video, screenSize: const Size(900, 500)));
       await tester.pump();
 
-      // Player surface fills full screen (900x500)
+      // PageView fills full screen (900x500) and embed keeps un-zoomed 16:9 aspect ratio
+      final pageRect = tester.getRect(find.byType(PageView));
+      expect(pageRect.width, equals(900.0));
+      expect(pageRect.height, equals(500.0));
+
       final embedFinder = find.byType(KidEmbedPlayer);
       expect(embedFinder, findsOneWidget);
       final playerRect = tester.getRect(embedFinder);
-      expect(playerRect.left, equals(0.0));
       expect(playerRect.top, equals(0.0));
-      expect(playerRect.width, equals(900.0));
       expect(playerRect.height, equals(500.0));
+      expect(playerRect.width / playerRect.height, closeTo(16 / 9, 0.02));
     });
 
     testWidgets('Horizontal drag gestures open and close Right Suggestion Drawer; Left sidebar is removed', (tester) async {

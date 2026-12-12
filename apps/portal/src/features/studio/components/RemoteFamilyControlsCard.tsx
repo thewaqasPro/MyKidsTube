@@ -9,6 +9,7 @@ interface RemoteSettingsState {
   skip_intro_seconds: number;
   remote_paused: boolean;
   remote_lock_message: string;
+  multi_profiles_enabled: boolean;
 }
 
 export const RemoteFamilyControlsCard: React.FC = () => {
@@ -20,6 +21,7 @@ export const RemoteFamilyControlsCard: React.FC = () => {
     skip_intro_seconds: 5,
     remote_paused: false,
     remote_lock_message: '',
+    multi_profiles_enabled: false,
   });
   const [profiles, setProfiles] = useState<any[]>([]);
   const [newProfileName, setNewProfileName] = useState('');
@@ -228,51 +230,75 @@ export const RemoteFamilyControlsCard: React.FC = () => {
               {settings.autoplay_enabled ? 'Enabled' : 'Disabled'}
             </button>
           </div>
+
+          {/* Multi-Kid Profiles Toggle */}
+          <div className="p-4 rounded-xl bg-canvas-deep border border-border flex items-center justify-between gap-3 md:col-span-2">
+            <div>
+              <div className="text-sm font-bold text-white">Multi-Kid Profiles (Optional)</div>
+              <p className="text-xs text-text-muted mt-0.5">
+                Enable separate profiles and avatar switching for multiple kids. Disabled by default.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => saveSettings({ multi_profiles_enabled: !settings.multi_profiles_enabled })}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                settings.multi_profiles_enabled
+                  ? 'bg-sky/20 text-sky border border-sky/40'
+                  : 'bg-surface text-text-muted border border-border'
+              }`}
+            >
+              {settings.multi_profiles_enabled ? 'Enabled' : 'Disabled'}
+            </button>
+          </div>
         </div>
       )}
 
-      {/* Child Profiles Manager */}
-      <div className="pt-2 border-t border-border space-y-3">
-        <div className="text-xs font-bold text-text-secondary uppercase tracking-wider">Child Profiles</div>
-        <div className="flex flex-wrap gap-2">
-          {profiles.map((p) => (
-            <div
-              key={p.id}
-              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-canvas-deep border border-border text-xs text-white font-semibold"
-            >
-              <span>{p.name}</span>
-              {profiles.length > 1 && (
-                <button
-                  type="button"
-                  onClick={() => handleDeleteProfile(p.id)}
-                  className="text-text-muted hover:text-red-400 cursor-pointer"
-                  title="Delete profile"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-          ))}
-        </div>
+      {/* Child Profiles Manager (Only shown when Multi-Kid Profiles is enabled) */}
+      {settings.multi_profiles_enabled && (
+        <div className="pt-2 border-t border-border space-y-3">
+          <div className="text-xs font-bold text-text-secondary uppercase tracking-wider">Child Profiles</div>
+          <div className="flex flex-wrap gap-2">
+            {profiles.map((p) => (
+              <div
+                key={p.id}
+                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-canvas-deep border border-border text-xs text-white font-semibold"
+              >
+                <span>{p.name}</span>
+                {profiles.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteProfile(p.id)}
+                    className="text-text-muted hover:text-red-400 cursor-pointer"
+                    title="Delete profile"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
 
-        <form onSubmit={handleAddProfile} className="flex items-center gap-2 max-w-sm">
-          <input
-            type="text"
-            value={newProfileName}
-            onChange={(e) => setNewProfileName(e.target.value)}
-            placeholder="Add child name (e.g. Maya)"
-            className="flex-1 bg-canvas-deep border border-border rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-sky"
-          />
-          <button
-            type="submit"
-            disabled={saving || !newProfileName.trim()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky hover:bg-sky-hover disabled:opacity-40 text-white text-xs font-bold cursor-pointer"
-          >
-            <UserPlus className="w-3.5 h-3.5" />
-            Add
-          </button>
-        </form>
-      </div>
+          <form onSubmit={handleAddProfile} className="flex items-center gap-2 max-w-sm">
+            <input
+              type="text"
+              value={newProfileName}
+              onChange={(e) => setNewProfileName(e.target.value)}
+              placeholder="Add child name (e.g. Maya)"
+              className="flex-1 bg-canvas-deep border border-border rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-sky"
+            />
+            <button
+              type="submit"
+              disabled={saving || !newProfileName.trim()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky hover:bg-sky-hover disabled:opacity-40 text-white text-xs font-bold cursor-pointer"
+            >
+              <UserPlus className="w-3.5 h-3.5" />
+              Add
+            </button>
+          </form>
+        </div>
+      )}
     </div>
   );
 };

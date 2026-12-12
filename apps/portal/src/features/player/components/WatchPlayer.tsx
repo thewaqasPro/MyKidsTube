@@ -119,6 +119,37 @@ export const WatchPlayer: React.FC<WatchPlayerProps> = ({
         }}
       />
 
+      {/* Kid-Safe Bottom-Right Shield: Blocks YouTube logo, Watch on YouTube & channel watermark links */}
+      {!selfHostedAvailable && (
+        <div
+          className="absolute bottom-12 right-0 w-40 h-20 z-20 cursor-default pointer-events-auto"
+          title="Kid Safe Shield: YouTube Links Blocked"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+          }}
+        />
+      )}
+
+      {/* Kid-Safe Paused Shield: Covers YouTube 'More videos' shelf when paused */}
+      {!selfHostedAvailable && !isPlaying && (
+        <div
+          className="absolute inset-x-0 top-16 bottom-12 z-20 bg-black/50 flex items-center justify-center cursor-pointer pointer-events-auto"
+          title="Resume video"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            togglePlay();
+          }}
+        >
+          <div className="w-16 h-16 rounded-full bg-brand-red/90 text-white flex items-center justify-center shadow-2xl">
+            <svg viewBox="0 0 24 24" className="w-8 h-8 fill-current ml-1" aria-hidden="true">
+              <path d="M8 5v14l11-7z" />
+            </svg>
+          </div>
+        </div>
+      )}
+
       {/* Floating Theater Mode Toggle */}
       <button
         onClick={() => setIsTheater((prev) => !prev)}

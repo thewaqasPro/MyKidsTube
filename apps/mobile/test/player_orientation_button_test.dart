@@ -202,8 +202,8 @@ void main() {
     );
   });
 
-  group('Long-form Video Player Orientation Button Tests', () {
-    testWidgets('Orientation toggle button is rendered on KidPlayerScreen in portrait mode', (tester) async {
+  group('Long-form Video Player Action Center & Orientation Tests', () {
+    testWidgets('Player options are hidden by default behind a single Action Center trigger', (tester) async {
       tester.view.physicalSize = const Size(500, 900);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -217,14 +217,26 @@ void main() {
       await tester.pumpWidget(buildTestApp(provider: provider, video: video, screenSize: const Size(500, 900)));
       await tester.pump();
 
-      // Right action column orientation button (landscape target icon in portrait)
-      expect(find.byIcon(Icons.stay_current_landscape_rounded), findsOneWidget);
+      // Only the single Action Center trigger is visible initially
+      expect(find.byKey(const Key('player_action_center_trigger')), findsOneWidget);
+      expect(find.byKey(const Key('player_action_center_panel')), findsNothing);
+      expect(find.byIcon(Icons.stay_current_landscape_rounded), findsNothing);
 
-      // Bottom controls fullscreen / orientation toggle button
-      expect(find.byIcon(Icons.fullscreen_rounded), findsOneWidget);
+      // Tap Action Center trigger -> opens panel with all options
+      await tester.tap(find.byKey(const Key('player_action_center_trigger')));
+      await tester.pumpAndSettle();
+
+      final panel = find.byKey(const Key('player_action_center_panel'));
+      expect(panel, findsOneWidget);
+      expect(find.descendant(of: panel, matching: find.text('Action Center')), findsOneWidget);
+      expect(find.descendant(of: panel, matching: find.text('Exit Player')), findsOneWidget);
+      expect(find.descendant(of: panel, matching: find.text('Landscape Mode')), findsOneWidget);
+      expect(find.descendant(of: panel, matching: find.text('Lock Screen')), findsOneWidget);
+      expect(find.descendant(of: panel, matching: find.text('Up Next')), findsOneWidget);
+      expect(find.byIcon(Icons.stay_current_landscape_rounded), findsOneWidget);
     });
 
-    testWidgets('Orientation toggle button rotates to landscape on tap', (tester) async {
+    testWidgets('Orientation toggle inside Action Center rotates to landscape on tap and closes panel', (tester) async {
       tester.view.physicalSize = const Size(500, 900);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -240,14 +252,17 @@ void main() {
 
       expect(provider.orientationMode, AppOrientationMode.portrait);
 
-      // Tap orientation button in floating action column
-      final orientationActionBtn = find.byIcon(Icons.stay_current_landscape_rounded);
-      expect(orientationActionBtn, findsOneWidget);
-      await tester.tap(orientationActionBtn);
+      // Open Action Center
+      await tester.tap(find.byKey(const Key('player_action_center_trigger')));
       await tester.pumpAndSettle();
 
-      // Provider orientation mode switched to landscape
+      // Tap Landscape Mode inside Action Center
+      await tester.tap(find.text('Landscape Mode'));
+      await tester.pumpAndSettle();
+
+      // Provider orientation mode switched to landscape and Action Center closed
       expect(provider.orientationMode, AppOrientationMode.landscape);
+      expect(find.byKey(const Key('player_action_center_panel')), findsNothing);
     });
 
     testWidgets('Shorts screen (KidShortsFeedScreen) does NOT have orientation buttons', (tester) async {
@@ -264,7 +279,8 @@ void main() {
       expect(shortsContent.contains('topShieldHeight: 68.0'), isFalse,
           reason: 'No oversized top shield creating dark gap');
     });
-    testWidgets('In landscape mode, floating action buttons are arranged in Row with TextDirection.rtl at top corner', (tester) async {
+
+    testWidgets('In landscape mode, Action Center reveals Portrait Mode option', (tester) async {
       tester.view.physicalSize = const Size(900, 500);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -278,47 +294,23 @@ void main() {
       await tester.pumpWidget(buildTestApp(provider: provider, video: video, screenSize: const Size(900, 500)));
       await tester.pump();
 
-      // Find the RTL Row of action buttons
-      final rowFinder = find.byWidgetPredicate((widget) =>
-          widget is Row &&
-          widget.textDirection == TextDirection.rtl &&
-          widget.mainAxisSize == MainAxisSize.min);
-      expect(rowFinder, findsOneWidget);
+      expect(find.byKey(const Key('player_action_center_trigger')), findsOneWidget);
+      expect(find.byKey(const Key('player_action_center_panel')), findsNothing);
 
-      final exitOffset = tester.getTopRight(find.byIcon(Icons.arrow_back_rounded));
-      final orientOffset = tester.getTopRight(find.byIcon(Icons.stay_current_portrait_rounded));
-      final upNextOffset = tester.getTopRight(find.byWidgetPredicate((w) => w is Icon && w.icon == Icons.playlist_play_rounded && w.size == 21.0));
+      await tester.tap(find.byKey(const Key('player_action_center_trigger')));
+      await tester.pumpAndSettle();
 
-      // In RTL from right to left: Exit is at far right corner, then Orientation, then Up Next is to the left
-      expect(exitOffset.dx, greaterThan(orientOffset.dx));
-      expect(orientOffset.dx, greaterThan(upNextOffset.dx));
-      // All positioned along the top
-      expect((exitOffset.dy - orientOffset.dy).abs(), lessThan(5));
+      expect(find.byKey(const Key('player_action_center_panel')), findsOneWidget);
+      expect(find.text('Portrait Mode'), findsOneWidget);
+      expect(find.byIcon(Icons.stay_current_portrait_rounded), findsOneWidget);
     });
 
-    testWidgets('In portrait mode, floating action buttons are arranged in Column from top to bottom', (tester) async {
-      tester.view.physicalSize = const Size(500, 900);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-
-      final db = TestFakeDatabaseService();
-      final provider = AppProvider(db: db, api: FakeVpsApiService(), downloader: FakeDownloadService());
-      await provider.setOrientationMode(AppOrientationMode.portrait);
-
-      final video = createTestVideo();
-      await tester.pumpWidget(buildTestApp(provider: provider, video: video, screenSize: const Size(500, 900)));
-      await tester.pump();
-
-      final exitOffset = tester.getTopLeft(find.byIcon(Icons.arrow_back_rounded));
-      final orientOffset = tester.getTopLeft(find.byIcon(Icons.stay_current_landscape_rounded));
-      final upNextOffset = tester.getTopLeft(find.byWidgetPredicate((w) => w is Icon && w.icon == Icons.playlist_play_rounded && w.size == 21.0));
-
-      // In portrait: top to bottom
-      expect(exitOffset.dy, lessThan(orientOffset.dy));
-      expect(orientOffset.dy, lessThan(upNextOffset.dy));
-      // All aligned vertically along right edge
-      expect((exitOffset.dx - orientOffset.dx).abs(), lessThan(5));
+    testWidgets('Embedded single player uses un-zoomed scale 1.0 and 16:9 aspect ratio', (tester) async {
+      final playerContent = File('lib/screens/kid_player_screen.dart').readAsStringSync();
+      expect(playerContent.contains('scale: 1.14'), isFalse,
+          reason: 'Single player should not zoom in on YouTube embeds');
+      expect(playerContent.contains('scale: 1.0'), isTrue);
+      expect(playerContent.contains('aspectRatio: 16 / 9'), isTrue);
     });
 
     testWidgets('PlayerSuggestionDrawer renders narrower width for shorts than regular videos', (tester) async {

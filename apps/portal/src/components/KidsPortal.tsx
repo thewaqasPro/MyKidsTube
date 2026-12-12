@@ -11,12 +11,14 @@ interface KidsPortalProps {
   initialVideos: Video[];
   initialCategories: Category[];
   initialProfiles: ChildProfile[];
+  initialMultiProfilesEnabled?: boolean;
 }
 
 export const KidsPortal: React.FC<KidsPortalProps> = ({
   initialVideos,
   initialCategories,
   initialProfiles,
+  initialMultiProfilesEnabled = false,
 }) => {
   const [videos, setVideos] = useState<Video[]>(initialVideos);
   const [categories, setCategories] = useState<Category[]>(initialCategories);
@@ -219,6 +221,7 @@ export const KidsPortal: React.FC<KidsPortalProps> = ({
         profiles={profiles}
         selectedProfileId={selectedProfileId}
         onProfileSelect={setSelectedProfileId}
+        multiProfilesEnabled={initialMultiProfilesEnabled}
         onToggleSidebar={handleToggleSidebar}
         badgeText="Safe"
       />

@@ -143,6 +143,13 @@ class KidEmbedPlayer extends StatefulWidget {
       if (checkVideoEscape(event.target)) {
         return;
       }
+      if (window.KidsTubeBridge) {
+        window.KidsTubeBridge.postMessage(JSON.stringify({
+          event: 'stateChange',
+          state: event.data,
+          videoId: expectedId
+        }));
+      }
       if (event.data === 0) {
         if (window.KidsTubeBridge) {
           window.KidsTubeBridge.postMessage(JSON.stringify({
@@ -244,6 +251,8 @@ class KidEmbedPlayerState extends State<KidEmbedPlayer> {
   double _currentPlaybackSeconds = 0.0;
   bool _isLoading = true;
   bool _hasError = false;
+  bool _isPausedOrEnded = false;
+  bool _hasEnded = false;
   bool _showShields = true;
   Timer? _shieldDismissTimer;
   Timer? _playRetryTimer1;
@@ -277,6 +286,31 @@ class KidEmbedPlayerState extends State<KidEmbedPlayer> {
   void setMuted(bool muted) {
     final js = muted ? 'muteVideo();' : 'unMuteVideo();';
     _controller.runJavaScript(js);
+  }
+
+  void playVideo() {
+    if (mounted) {
+      setState(() {
+        _isPausedOrEnded = false;
+        _hasEnded = false;
+      });
+    }
+    _sendPlayCommands();
+  }
+
+  void pauseVideo() {
+    const jsPause = '''
+      try {
+        if (window.player && typeof window.player.pauseVideo === 'function') {
+          window.player.pauseVideo();
+        }
+        var frame = document.getElementById('player');
+        if (frame && frame.contentWindow) {
+          frame.contentWindow.postMessage('{"event":"command","func":"pauseVideo","args":""}', 'https://www.youtube-nocookie.com');
+        }
+      } catch(e) {}
+    ''';
+    _controller.runJavaScript(jsPause);
   }
 
   @override
@@ -333,7 +367,30 @@ class KidEmbedPlayerState extends State<KidEmbedPlayer> {
               if (data is Map<String, dynamic>) {
                 final event = data['event'] as String?;
                 final videoId = data['videoId'] as String? ?? '';
-                if (event == 'ended') {
+                if (event == 'stateChange') {
+                  final state = (data['state'] as num?)?.toInt();
+                  if (mounted && state != null) {
+                    if (state == 1) {
+                      if (_isPausedOrEnded || _hasEnded) {
+                        setState(() {
+                          _isPausedOrEnded = false;
+                          _hasEnded = false;
+                        });
+                      }
+                    } else if (state == 2 || state == 0) {
+                      setState(() {
+                        _isPausedOrEnded = true;
+                        _hasEnded = state == 0;
+                      });
+                    }
+                  }
+                } else if (event == 'ended') {
+                  if (mounted) {
+                    setState(() {
+                      _isPausedOrEnded = true;
+                      _hasEnded = true;
+                    });
+                  }
                   widget.onEnded?.call();
                 } else if (event == 'videoChanged') {
                   if (videoId.isNotEmpty && videoId != widget.youtubeId) {
@@ -405,9 +462,11 @@ class KidEmbedPlayerState extends State<KidEmbedPlayer> {
           },
           onNavigationRequest: (NavigationRequest request) {
             final url = request.url;
-            // Only permit internal embed playback; block external links
-            if (url.contains('youtube-nocookie.com') ||
+            // Only permit internal embed playback; block all watch/channel/external links
+            if (url.contains('youtube-nocookie.com/embed') ||
                 url.contains('youtube.com/embed') ||
+                url == 'https://www.youtube-nocookie.com/' ||
+                url == 'https://www.youtube-nocookie.com' ||
                 url.startsWith('data:') ||
                 url.startsWith('about:blank')) {
               return NavigationDecision.navigate;
@@ -464,6 +523,8 @@ class KidEmbedPlayerState extends State<KidEmbedPlayer> {
       setState(() {
         _hasError = false;
         _isLoading = true;
+        _isPausedOrEnded = false;
+        _hasEnded = false;
         _showShields = true;
       });
     }
@@ -490,10 +551,12 @@ class KidEmbedPlayerState extends State<KidEmbedPlayer> {
       builder: (context, constraints) {
         // True for compact players (like standard 16:9 portrait player where height is ~200-240px)
         final isCompact = constraints.maxHeight < 280;
-        final topHeight = widget.topShieldHeight ?? (isCompact ? 50.0 : 55.0);
-        final bottomHeight = widget.bottomShieldHeight ?? (isCompact ? 50.0 : 60.0);
+        final proportionalHeight = constraints.maxHeight.isFinite ? constraints.maxHeight * 0.16 : 64.0;
+        final topHeight = widget.topShieldHeight ?? proportionalHeight.clamp(56.0, 76.0);
+        final bottomHeight = widget.bottomShieldHeight ?? proportionalHeight.clamp(54.0, 68.0);
         final blurSigma = isCompact ? 14.0 : 20.0;
-        final logoWidth = isCompact ? 75.0 : 90.0;
+        final watermarkWidth = isCompact ? 96.0 : 115.0;
+        final watermarkHeight = bottomHeight + (isCompact ? 26.0 : 36.0);
 
         return Listener(
           behavior: HitTestBehavior.translucent,
@@ -551,102 +614,147 @@ class KidEmbedPlayerState extends State<KidEmbedPlayer> {
               ),
             ),
 
-              // 4. SHIELD 1: Dynamic Top Frosted Glass & Gradient Shield
+              // 4. SHIELD 1: Always-Active Top Link Blocker (Title, Channel, Share, Copy Link)
               if (!_hasError)
                 Positioned(
+                  key: const Key('embed_top_link_shield'),
                   top: 0,
                   left: 0,
                   right: 0,
                   height: topHeight,
                   child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: AnimatedOpacity(
-                      opacity: _showShields ? 1.0 : 0.0,
-                      duration: _showShields
-                          ? const Duration(milliseconds: 30)
-                          : const Duration(milliseconds: 250),
-                      curve: _showShields ? Curves.linear : Curves.easeOut,
-                      child: ClipRect(
-                        child: BackdropFilter(
-                          filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
-                          child: Container(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: [
-                                  widget.shieldColor.withValues(alpha: 0.95),
-                                  widget.shieldColor.withValues(alpha: 0.70),
-                                  widget.shieldColor.withValues(alpha: 0.0),
-                                ],
-                                stops: const [0.0, 0.65, 1.0],
+                    children: [
+                      Positioned.fill(
+                        child: AnimatedOpacity(
+                          opacity: _showShields ? 1.0 : 0.0,
+                          duration: _showShields
+                              ? const Duration(milliseconds: 30)
+                              : const Duration(milliseconds: 250),
+                          curve: _showShields ? Curves.linear : Curves.easeOut,
+                          child: ClipRect(
+                            child: BackdropFilter(
+                              filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: [
+                                      widget.shieldColor.withValues(alpha: 0.95),
+                                      widget.shieldColor.withValues(alpha: 0.70),
+                                      widget.shieldColor.withValues(alpha: 0.0),
+                                    ],
+                                    stops: const [0.0, 0.65, 1.0],
+                                  ),
+                                ),
                               ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                  ),
-                  Positioned.fill(
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: _onUserInteraction,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-              // 5. SHIELD 2: Dynamic Bottom Frosted Glass & Gradient Shield
-              if (!_hasError)
-                Positioned(
-                  bottom: 0,
-                  left: 0,
-                  right: 0,
-                  height: bottomHeight,
-                  child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: AnimatedOpacity(
-                      opacity: _showShields ? 1.0 : 0.0,
-                      duration: _showShields
-                          ? const Duration(milliseconds: 30)
-                          : const Duration(milliseconds: 250),
-                      curve: _showShields ? Curves.linear : Curves.easeOut,
-                      child: ClipRect(
-                        child: BackdropFilter(
-                          filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
-                          child: Container(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.bottomCenter,
-                                end: Alignment.topCenter,
-                                colors: [
-                                  widget.shieldColor.withValues(alpha: 0.95),
-                                  widget.shieldColor.withValues(alpha: 0.70),
-                                  widget.shieldColor.withValues(alpha: 0.0),
-                                ],
-                                stops: const [0.0, 0.65, 1.0],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                      // Bottom-right watermark tap blocker (YouTube logo)
-                      Positioned(
-                        bottom: 0,
-                        right: 0,
-                        width: logoWidth,
-                        height: bottomHeight,
+                      Positioned.fill(
                         child: GestureDetector(
                           behavior: HitTestBehavior.opaque,
                           onTap: _onUserInteraction,
                         ),
                       ),
                     ],
+                  ),
+                ),
+
+              // 5. SHIELD 2: Always-Active Full-Width Bottom Link Blocker (Watch on YouTube, Logo, CC, Fullscreen)
+              if (!_hasError)
+                Positioned(
+                  key: const Key('embed_bottom_link_shield'),
+                  bottom: 0,
+                  left: 0,
+                  right: 0,
+                  height: bottomHeight,
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
+                        child: AnimatedOpacity(
+                          opacity: _showShields ? 1.0 : 0.0,
+                          duration: _showShields
+                              ? const Duration(milliseconds: 30)
+                              : const Duration(milliseconds: 250),
+                          curve: _showShields ? Curves.linear : Curves.easeOut,
+                          child: ClipRect(
+                            child: BackdropFilter(
+                              filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.bottomCenter,
+                                    end: Alignment.topCenter,
+                                    colors: [
+                                      widget.shieldColor.withValues(alpha: 0.95),
+                                      widget.shieldColor.withValues(alpha: 0.70),
+                                      widget.shieldColor.withValues(alpha: 0.0),
+                                    ],
+                                    stops: const [0.0, 0.65, 1.0],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Positioned.fill(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: _onUserInteraction,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+              // 6. SHIELD 3: Bottom-Right Channel Watermark / Subscribe Link Blocker
+              if (!_hasError)
+                Positioned(
+                  key: const Key('embed_watermark_link_shield'),
+                  bottom: 0,
+                  right: 0,
+                  width: watermarkWidth,
+                  height: watermarkHeight,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _onUserInteraction,
+                  ),
+                ),
+
+              // 7. SHIELD 4: Paused/Ended Full-Frame Overlay (Blocks YouTube 'More videos' & End-Screen Links)
+              if (!_hasError && !_isLoading && _isPausedOrEnded)
+                Positioned.fill(
+                  key: const Key('embed_paused_link_shield'),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: playVideo,
+                    child: Container(
+                      color: Colors.black.withValues(alpha: 0.62),
+                      child: Center(
+                        child: Container(
+                          width: 68,
+                          height: 68,
+                          decoration: BoxDecoration(
+                            color: KidColors.primary.withValues(alpha: 0.92),
+                            shape: BoxShape.circle,
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.45),
+                                blurRadius: 16,
+                              ),
+                            ],
+                          ),
+                          child: Icon(
+                            _hasEnded ? Icons.replay_rounded : Icons.play_arrow_rounded,
+                            color: Colors.white,
+                            size: 40,
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
             ],
