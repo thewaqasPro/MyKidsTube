@@ -611,7 +611,7 @@ class _KidPlayerScreenState extends State<KidPlayerScreen> {
             _horizontalDragOffset += details.delta.dx;
           },
           onHorizontalDragEnd: (details) {
-            if (_isLocked) return;
+            if (_isLocked || !provider.playerSidebarEnabled) return;
             final velocity = details.primaryVelocity ?? 0.0;
             if (velocity > 180 || _horizontalDragOffset > 60) {
               // Swiped right -> close right suggestion drawer if open
@@ -699,23 +699,24 @@ class _KidPlayerScreenState extends State<KidPlayerScreen> {
                 ),
 
               // ==========================================
-              // LAYER 2: RIGHT SUGGESTION DRAWER (OVERLAY)
+              // LAYER 2: RIGHT SUGGESTION DRAWER (OPTIONAL, OFF BY DEFAULT)
               // ==========================================
-              PlayerSuggestionDrawer(
-                isOpen: _isRightDrawerOpen,
-                onClose: () => setState(() => _isRightDrawerOpen = false),
-                videos: _queue.pool,
-                currentIndex: _queue.getPoolIndex(_currentIndex),
-                onSelectVideo: (idx) {
-                  setState(() => _isRightDrawerOpen = false);
-                  _jumpToVideo(idx);
-                },
-                onShuffle: () {
-                  setState(() {
-                    _queue.shufflePool(currentVirtualIndex: _currentIndex);
-                  });
-                },
-              ),
+              if (provider.playerSidebarEnabled)
+                PlayerSuggestionDrawer(
+                  isOpen: _isRightDrawerOpen,
+                  onClose: () => setState(() => _isRightDrawerOpen = false),
+                  videos: _queue.pool,
+                  currentIndex: _queue.getPoolIndex(_currentIndex),
+                  onSelectVideo: (idx) {
+                    setState(() => _isRightDrawerOpen = false);
+                    _jumpToVideo(idx);
+                  },
+                  onShuffle: () {
+                    setState(() {
+                      _queue.shufflePool(currentVirtualIndex: _currentIndex);
+                    });
+                  },
+                ),
 
               // ==========================================
               // LAYER 3: TOUCH LOCK OVERLAY
@@ -881,14 +882,15 @@ class _KidPlayerScreenState extends State<KidPlayerScreen> {
               _isRightDrawerOpen = false;
             }),
           ),
-          _buildActionCenterItem(
-            icon: Icons.playlist_play_rounded,
-            label: 'Up Next',
-            onTap: () => setState(() {
-              _isActionCenterOpen = false;
-              _isRightDrawerOpen = true;
-            }),
-          ),
+          if (provider.playerSidebarEnabled)
+            _buildActionCenterItem(
+              icon: Icons.playlist_play_rounded,
+              label: 'Up Next',
+              onTap: () => setState(() {
+                _isActionCenterOpen = false;
+                _isRightDrawerOpen = true;
+              }),
+            ),
           _buildActionCenterItem(
             icon: _isMuted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
             label: _isMuted ? 'Unmute Audio' : 'Mute Audio',

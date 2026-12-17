@@ -1,8 +1,8 @@
 {
-  "version": "1.5.0",
-  "versionCode": 5,
-  "releaseTitle": "MyKidsTube v1.5.0 — Action Center, Optional Multi-Profiles & Cleanup",
-  "releaseNotes": "- Action Center on video and shorts players\n- Optional Multi-Kid Profiles toggle (disabled by default)\n- Removed player zoom and strengthened clickable link shields\n- Simplified Parent Settings and smoother scrubber performance",
-  "apkDownloadUrl": "https://github.com/thewaqasPro/MyKidsTube/releases/download/v1.5.0/app-arm64-v8a-release.apk",
+  "version": "1.5.1",
+  "versionCode": 6,
+  "releaseTitle": "MyKidsTube v1.5.1 — Distraction-Free Default & Up Next Sidebar Toggle",
+  "releaseNotes": "- Hidden Up Next video sidebar by default (toggleable in Parent Settings)\n- Cleared stale universal APK during release builds",
+  "apkDownloadUrl": "https://github.com/thewaqasPro/MyKidsTube/releases/download/v1.5.1/app-arm64-v8a-release.apk",
   "downloadPageUrl": "https://github.com/thewaqasPro/MyKidsTube/releases/latest"
 }

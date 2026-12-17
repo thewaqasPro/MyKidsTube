@@ -180,6 +180,10 @@ def main() -> None:
 
     apk_files: list[str] = []
     if not args.skip_apk:
+        stale_universal = APK_OUT_DIR / "app-release.apk"
+        if stale_universal.exists():
+            print(f"==> Removing stale universal APK: {stale_universal.name}")
+            stale_universal.unlink()
         run(["flutter", "build", "apk", "--release", "--split-per-abi"], cwd=MOBILE_DIR)
         apk_files = sorted(glob.glob(str(APK_OUT_DIR / "app-*-release.apk")))
         if not apk_files:

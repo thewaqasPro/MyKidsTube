@@ -314,8 +314,14 @@ void main() {
       await tester.pumpWidget(buildTestApp(provider: provider, video: video, playlist: playlist, screenSize: const Size(900, 500)));
       await tester.pump();
 
-      // Left control drawer is removed; right suggestion drawer is mounted
+      // Left control drawer is removed; right suggestion drawer is hidden by default
       expect(find.byType(PlayerControlDrawer), findsNothing);
+      expect(find.byType(PlayerSuggestionDrawer), findsNothing);
+
+      // Enable Up Next Video Sidebar from settings
+      await provider.setPlayerSidebarEnabled(true);
+      await tester.pump();
+
       expect(find.byType(PlayerSuggestionDrawer), findsOneWidget);
 
       final suggestionDrawer = tester.widget<PlayerSuggestionDrawer>(find.byType(PlayerSuggestionDrawer));

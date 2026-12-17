@@ -21,6 +21,7 @@ export const familySettings = sqliteTable('family_settings', {
   remotePaused: integer('remote_paused').notNull().default(0),
   remoteLockMessage: text('remote_lock_message').default(''),
   multiProfilesEnabled: integer('multi_profiles_enabled').notNull().default(0),
+  playerSidebarEnabled: integer('player_sidebar_enabled').notNull().default(0),
   syncVersion: integer('sync_version').notNull().default(1),
   updatedAt: text('updated_at').notNull(),
 });

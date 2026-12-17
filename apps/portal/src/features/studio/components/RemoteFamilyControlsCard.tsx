@@ -10,6 +10,7 @@ interface RemoteSettingsState {
   remote_paused: boolean;
   remote_lock_message: string;
   multi_profiles_enabled: boolean;
+  player_sidebar_enabled: boolean;
 }
 
 export const RemoteFamilyControlsCard: React.FC = () => {
@@ -22,6 +23,7 @@ export const RemoteFamilyControlsCard: React.FC = () => {
     remote_paused: false,
     remote_lock_message: '',
     multi_profiles_enabled: false,
+    player_sidebar_enabled: false,
   });
   const [profiles, setProfiles] = useState<any[]>([]);
   const [newProfileName, setNewProfileName] = useState('');
@@ -232,7 +234,7 @@ export const RemoteFamilyControlsCard: React.FC = () => {
           </div>
 
           {/* Multi-Kid Profiles Toggle */}
-          <div className="p-4 rounded-xl bg-canvas-deep border border-border flex items-center justify-between gap-3 md:col-span-2">
+          <div className="p-4 rounded-xl bg-canvas-deep border border-border flex items-center justify-between gap-3">
             <div>
               <div className="text-sm font-bold text-white">Multi-Kid Profiles (Optional)</div>
               <p className="text-xs text-text-muted mt-0.5">
@@ -250,6 +252,28 @@ export const RemoteFamilyControlsCard: React.FC = () => {
               }`}
             >
               {settings.multi_profiles_enabled ? 'Enabled' : 'Disabled'}
+            </button>
+          </div>
+
+          {/* Up Next Video Sidebar Toggle */}
+          <div className="p-4 rounded-xl bg-canvas-deep border border-border flex items-center justify-between gap-3">
+            <div>
+              <div className="text-sm font-bold text-white">Up Next Video Sidebar (Optional)</div>
+              <p className="text-xs text-text-muted mt-0.5">
+                Show more video suggestions beside/sliding into the player. Hidden by default for less distraction.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => saveSettings({ player_sidebar_enabled: !settings.player_sidebar_enabled })}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                settings.player_sidebar_enabled
+                  ? 'bg-sky/20 text-sky border border-sky/40'
+                  : 'bg-surface text-text-muted border border-border'
+              }`}
+            >
+              {settings.player_sidebar_enabled ? 'Enabled' : 'Disabled'}
             </button>
           </div>
         </div>

@@ -17,12 +17,14 @@ interface WatchPageProps {
   video: Video;
   relatedVideos: Video[];
   profiles: ChildProfile[];
+  playerSidebarEnabled?: boolean;
 }
 
 export const WatchPage: React.FC<WatchPageProps> = ({
   video,
   relatedVideos = [],
   profiles = [],
+  playerSidebarEnabled = false,
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [isPlaying, setIsPlaying] = useState(true);
@@ -218,8 +220,8 @@ export const WatchPage: React.FC<WatchPageProps> = ({
               />
             </div>
 
-            {/* Right Column: Up Next Playlist */}
-            <WatchUpNextSidebar relatedVideos={relatedVideos} />
+            {/* Right Column: Up Next Playlist (Hidden by default unless enabled in Parent Settings) */}
+            {playerSidebarEnabled && <WatchUpNextSidebar relatedVideos={relatedVideos} />}
           </div>
         </main>
       </div>

@@ -232,7 +232,7 @@ void main() {
       expect(find.descendant(of: panel, matching: find.text('Exit Player')), findsOneWidget);
       expect(find.descendant(of: panel, matching: find.text('Landscape Mode')), findsOneWidget);
       expect(find.descendant(of: panel, matching: find.text('Lock Screen')), findsOneWidget);
-      expect(find.descendant(of: panel, matching: find.text('Up Next')), findsOneWidget);
+      expect(find.descendant(of: panel, matching: find.text('Up Next')), findsNothing);
       expect(find.byIcon(Icons.stay_current_landscape_rounded), findsOneWidget);
     });
 

@@ -426,7 +426,7 @@ class _KidShortsFeedScreenState extends State<KidShortsFeedScreen> with TickerPr
         body: GestureDetector(
           behavior: HitTestBehavior.translucent,
           onHorizontalDragEnd: (details) {
-            if (_isLocked || _isActionCenterOpen) return;
+            if (_isLocked || _isActionCenterOpen || !provider.playerSidebarEnabled) return;
             final velocity = details.primaryVelocity ?? 0;
             if (velocity < -260) {
               // Swipe left -> open right suggestions drawer
@@ -505,38 +505,39 @@ class _KidShortsFeedScreenState extends State<KidShortsFeedScreen> with TickerPr
                   ),
                 ),
 
-              // 4. Right Suggestion Drawer (Overlay)
-              PlayerSuggestionDrawer(
-                isOpen: _isRightDrawerOpen,
-                onClose: () => setState(() => _isRightDrawerOpen = false),
-                videos: _queue.pool,
-                currentIndex: _queue.getPoolIndex(_currentIndex),
-                onSelectVideo: (poolIdx) {
-                  setState(() => _isRightDrawerOpen = false);
-                  if (_pageController.hasClients) {
-                    final currentPoolIdx = _queue.getPoolIndex(_currentIndex);
-                    int delta = poolIdx - currentPoolIdx;
-                    final poolLen = _queue.pool.length;
-                    if (delta > poolLen ~/ 2) {
-                      delta -= poolLen;
-                    } else if (delta < -poolLen ~/ 2) {
-                      delta += poolLen;
+              // 4. Right Suggestion Drawer (Optional, off by default)
+              if (provider.playerSidebarEnabled)
+                PlayerSuggestionDrawer(
+                  isOpen: _isRightDrawerOpen,
+                  onClose: () => setState(() => _isRightDrawerOpen = false),
+                  videos: _queue.pool,
+                  currentIndex: _queue.getPoolIndex(_currentIndex),
+                  onSelectVideo: (poolIdx) {
+                    setState(() => _isRightDrawerOpen = false);
+                    if (_pageController.hasClients) {
+                      final currentPoolIdx = _queue.getPoolIndex(_currentIndex);
+                      int delta = poolIdx - currentPoolIdx;
+                      final poolLen = _queue.pool.length;
+                      if (delta > poolLen ~/ 2) {
+                        delta -= poolLen;
+                      } else if (delta < -poolLen ~/ 2) {
+                        delta += poolLen;
+                      }
+                      final targetPage = _currentIndex + delta;
+                      _pageController.animateToPage(
+                        targetPage,
+                        duration: const Duration(milliseconds: 320),
+                        curve: Curves.easeInOutCubic,
+                      );
                     }
-                    final targetPage = _currentIndex + delta;
-                    _pageController.animateToPage(
-                      targetPage,
-                      duration: const Duration(milliseconds: 320),
-                      curve: Curves.easeInOutCubic,
-                    );
-                  }
-                },
-                onShuffle: () {
-                  setState(() {
-                    _queue.shufflePool(currentVirtualIndex: _currentIndex);
-                    _initControllersForWindow(_currentIndex);
-                  });
-                },
-              ),
+                  },
+                  onShuffle: () {
+                    setState(() {
+                      _queue.shufflePool(currentVirtualIndex: _currentIndex);
+                      _initControllersForWindow(_currentIndex);
+                    });
+                  },
+                ),
 
               // 5. Toddler Touch Lock Overlay
               TouchLockOverlay(
@@ -665,14 +666,15 @@ class _KidShortsFeedScreenState extends State<KidShortsFeedScreen> with TickerPr
               _isLocked = true;
             }),
           ),
-          _buildActionCenterItem(
-            icon: Icons.playlist_play_rounded,
-            label: 'Up Next',
-            onTap: () => setState(() {
-              _isActionCenterOpen = false;
-              _isRightDrawerOpen = true;
-            }),
-          ),
+          if (provider.playerSidebarEnabled)
+            _buildActionCenterItem(
+              icon: Icons.playlist_play_rounded,
+              label: 'Up Next',
+              onTap: () => setState(() {
+                _isActionCenterOpen = false;
+                _isRightDrawerOpen = true;
+              }),
+            ),
           _buildActionCenterItem(
             icon: _isMuted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
             label: _isMuted ? 'Unmute Audio' : 'Mute Audio',

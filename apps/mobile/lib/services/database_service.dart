@@ -947,6 +947,17 @@ class DatabaseService {
     await setSetting('multi_profiles_enabled', enabled ? 'true' : 'false');
   }
 
+  // --- Player "Up Next" Sidebar Feature Flag (Hidden by Default) ---
+  Future<bool> getPlayerSidebarEnabled() async {
+    final val = await getSetting('player_sidebar_enabled');
+    if (val == null) return false; // Hidden by default for less distraction
+    return val == 'true';
+  }
+
+  Future<void> setPlayerSidebarEnabled(bool enabled) async {
+    await setSetting('player_sidebar_enabled', enabled ? 'true' : 'false');
+  }
+
   // --- Favorites (Per-Profile) ---
   Future<void> toggleFavorite(String videoId, {String? profileId}) async {
     try {

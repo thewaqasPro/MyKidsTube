@@ -1,7 +1,8 @@
 ---
 import '../../styles/global.css';
 import { WatchPage } from '../../components/WatchPage';
-import { getVideoById, getDbData } from '../../lib/db';
+import { getVideoById, getDbData, getDatabase } from '../../lib/db';
+import { getFamilySettings, resolveCatalogViewerContext } from '../../lib/familyContext';
 import { isVideoShort } from '../../lib/constants';
 import type { Video } from '../../types/video';
 
@@ -21,6 +22,18 @@ if (!video) {
 const data = await getDbData(Astro);
 const allVideos = data.videos || [];
 const profiles = data.profiles || [];
+
+let playerSidebarEnabled = false;
+try {
+  const db = await getDatabase(Astro);
+  if (db) {
+    const viewer = await resolveCatalogViewerContext(Astro);
+    const settings = await getFamilySettings(db, viewer.familyId);
+    playerSidebarEnabled = settings.player_sidebar_enabled;
+  }
+} catch {
+  playerSidebarEnabled = false;
+}
 
 // 3. Enforce layout: If this video is a short (<= 70s / vertical), redirect to vertical shorts feed!
 if (isVideoShort(video)) {
@@ -62,6 +75,7 @@ const relatedVideos = allVideos.filter((v) => v.id !== video.id && !isVideoShort
       video={video}
       relatedVideos={relatedVideos}
       profiles={profiles}
+      playerSidebarEnabled={playerSidebarEnabled}
     />
   </body>
 </html>

@@ -13,6 +13,7 @@ export interface FamilySettingsData {
   remote_paused: boolean;
   remote_lock_message: string;
   multi_profiles_enabled: boolean;
+  player_sidebar_enabled: boolean;
   sync_version: number;
   updated_at: string;
 }
@@ -139,6 +140,7 @@ export async function getFamilySettings(db: D1Database, familyId: string): Promi
     remote_paused: Boolean(row?.remote_paused ?? 0),
     remote_lock_message: String(row?.remote_lock_message ?? ''),
     multi_profiles_enabled: Boolean(row?.multi_profiles_enabled ?? 0),
+    player_sidebar_enabled: Boolean(row?.player_sidebar_enabled ?? 0),
     sync_version: Number(row?.sync_version ?? 1),
     updated_at: String(row?.updated_at ?? new Date().toISOString()),
   };

@@ -93,6 +93,9 @@ class AppProvider extends ChangeNotifier {
   // Optional Multi-Kid Profiles State (Disabled by default)
   bool _multiProfilesEnabled = false;
 
+  // Optional Player "Up Next" Sidebar State (Hidden by default)
+  bool _playerSidebarEnabled = false;
+
   // Recommendation Engine State
   Map<String, VideoWatchMetric> _watchMetrics = {};
   int _sessionSeed = DateTime.now().millisecondsSinceEpoch;
@@ -153,6 +156,7 @@ class AppProvider extends ChangeNotifier {
   bool get skipIntroShorts => _skipIntroShorts;
   int get skipIntroSeconds => _skipIntroSeconds;
   bool get multiProfilesEnabled => _multiProfilesEnabled;
+  bool get playerSidebarEnabled => _playerSidebarEnabled;
   AppUpdateInfo? get availableUpdate => _availableUpdate;
   bool get isCheckingForUpdate => _isCheckingForUpdate;
 
@@ -376,6 +380,17 @@ class AppProvider extends ChangeNotifier {
       unawaited(_api.updateRemoteSettings(_vpsUrl, {'multi_profiles_enabled': enabled}));
     }
     await _loadFromLocalDb();
+  }
+
+  Future<void> setPlayerSidebarEnabled(bool enabled) async {
+    _playerSidebarEnabled = enabled;
+    notifyListeners();
+    try {
+      await _db.setPlayerSidebarEnabled(enabled);
+    } catch (_) {}
+    if (isParentRemoteMode) {
+      unawaited(_api.updateRemoteSettings(_vpsUrl, {'player_sidebar_enabled': enabled}));
+    }
   }
 
   @visibleForTesting
@@ -615,6 +630,7 @@ class AppProvider extends ChangeNotifier {
       } catch (_) {}
       try {
         _multiProfilesEnabled = await _db.getMultiProfilesEnabled();
+        _playerSidebarEnabled = await _db.getPlayerSidebarEnabled();
       } catch (_) {}
     } catch (_) {
       // Graceful error recovery: avoid black screen
@@ -666,6 +682,7 @@ class AppProvider extends ChangeNotifier {
       } catch (_) {}
       try {
         _multiProfilesEnabled = await _db.getMultiProfilesEnabled();
+        _playerSidebarEnabled = await _db.getPlayerSidebarEnabled();
       } catch (_) {}
       if (_activeProfile == null && _availableProfiles.isNotEmpty) {
         _activeProfile = _availableProfiles.first;
@@ -1732,6 +1749,11 @@ class AppProvider extends ChangeNotifier {
       _multiProfilesEnabled =
           settings['multi_profiles_enabled'] == true || settings['multi_profiles_enabled'] == 1;
       try { await _db.setMultiProfilesEnabled(_multiProfilesEnabled); } catch (_) {}
+    }
+    if (settings['player_sidebar_enabled'] != null) {
+      _playerSidebarEnabled =
+          settings['player_sidebar_enabled'] == true || settings['player_sidebar_enabled'] == 1;
+      try { await _db.setPlayerSidebarEnabled(_playerSidebarEnabled); } catch (_) {}
     }
   }
 

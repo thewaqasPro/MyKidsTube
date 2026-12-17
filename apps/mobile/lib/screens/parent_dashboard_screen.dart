@@ -33,7 +33,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
   final List<int> _tabHistory = [];
   bool _isUsingDefaultPin = false;
   bool _isSyncingFreshVideos = false;
-  String _appVersion = '1.5.0';
+  String _appVersion = '1.5.1';
 
   final List<String> _tabTitles = const [
     'Parent Command Center',
@@ -797,6 +797,11 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
 
           const SizedBox(height: 12),
 
+          // Player Up Next Sidebar Toggle Card (Optional, hidden by default)
+          _buildPlayerSidebarSettingsCard(context, provider),
+
+          const SizedBox(height: 12),
+
           // Intro & Promotion Skipping Settings Card
           _buildIntroSkipSettingsCard(context, provider),
 
@@ -1294,6 +1299,41 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
               ),
             ],
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPlayerSidebarSettingsCard(BuildContext context, AppProvider provider) {
+    return Card(
+      color: const Color(0xFF1E1E1E),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: Colors.white10),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          activeThumbColor: Colors.tealAccent,
+          secondary: Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: Colors.tealAccent.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: const Icon(Icons.playlist_play_rounded, color: Colors.tealAccent, size: 20),
+          ),
+          title: const Text(
+            'Up Next Video Sidebar',
+            style: TextStyle(color: Colors.white, fontSize: 14.5, fontWeight: FontWeight.w700),
+          ),
+          subtitle: const Text(
+            'Optional: allow sliding in more videos during playback (Hidden by default for less distraction)',
+            style: TextStyle(color: Colors.white54, fontSize: 11.5),
+          ),
+          value: provider.playerSidebarEnabled,
+          onChanged: (val) => provider.setPlayerSidebarEnabled(val),
         ),
       ),
     );

@@ -97,6 +97,11 @@ export const PUT: APIRoute = async (context) => {
       args.push(body.multi_profiles_enabled ? 1 : 0);
     }
 
+    if (body.player_sidebar_enabled !== undefined) {
+      updates.push('player_sidebar_enabled = ?');
+      args.push(body.player_sidebar_enabled ? 1 : 0);
+    }
+
     if (updates.length > 0) {
       args.push(ctx.familyId);
       await ctx.db
