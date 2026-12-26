@@ -1,8 +1,8 @@
 {
-  "version": "1.6.0",
-  "versionCode": 7,
-  "releaseTitle": "MyKidsTube v1.6.0 — Icon Player Menu & Stronger Parental Controls",
-  "releaseNotes": "- Simpler player menu: tap one button and the icons appear, no text\n- Pausing a kid's device now stops the video they are watching\n- The time limit can no longer be skipped by swiping or reopening a video\n- Paired kid devices stay connected (they used to drop off after about 10 minutes, so pair again once after updating)\n- Videos you remove from your phone now disappear from kids' devices, even many at once\n- Shorts: no more overlapping sound or skipped videos\n- Swiping works while the player controls are showing\n- Cleaner parent dashboard",
-  "apkDownloadUrl": "https://github.com/thewaqasPro/MyKidsTube/releases/download/v1.6.0/app-arm64-v8a-release.apk",
+  "version": "1.7.0",
+  "versionCode": 8,
+  "releaseTitle": "MyKidsTube v1.7.0 — MyKidsTube v1.7.0 — New Parent Dashboard & Real Screen Time",
+  "releaseNotes": "- New, cleaner parent dashboard: kid devices, screen time and videos at a glance\n- Screen time limits now really stop videos, with a one-minute warning\n- Bedtime: no videos between the times you choose\n- Own limits and bedtime for each child\n- See if each kid device is active, and pause or unpair it from your phone\n- The parent PIN locks after wrong tries and can be reset from the parent phone\n- Changes made without internet are sent later instead of getting lost\n- Watch history from paired devices now reaches the parent phone\n- Videos that fail to load show a Retry button",
+  "apkDownloadUrl": "https://github.com/thewaqasPro/MyKidsTube/releases/download/v1.7.0/app-arm64-v8a-release.apk",
   "downloadPageUrl": "https://github.com/thewaqasPro/MyKidsTube/releases/latest"
 }
