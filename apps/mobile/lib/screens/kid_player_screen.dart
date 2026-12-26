@@ -13,6 +13,7 @@ import '../utils/constants.dart';
 import '../widgets/child_avatar.dart';
 import '../widgets/touch_lock_overlay.dart';
 import '../widgets/kid_embed_player.dart';
+import '../widgets/player_action_menu.dart';
 import '../widgets/player_suggestion_drawer.dart';
 import '../widgets/kid_profile_switcher_sheet.dart';
 import 'kid_shorts_feed_screen.dart';
@@ -116,7 +117,30 @@ class _KidPlayerScreenState extends State<KidPlayerScreen> {
     );
     _currentIndex = InfiniteVideoQueue.kInitialPageIndex;
     _currentVideo = _queue.videoAt(_currentIndex);
+
+    // Leaving the player and opening another video must not get around the time limit
+    provider.startNewSessionIfNewDay();
+    if (provider.isWatchLimitLocked) {
+      _isTimeUp = true;
+      _isBlockedBeforePlayback = true;
+      return;
+    }
     _initControllerForVideo(_currentVideo);
+  }
+
+  /// True when the limit stopped [_currentVideo] before it ever started playing.
+  bool _isBlockedBeforePlayback = false;
+  bool _isClosingForRemotePause = false;
+
+  /// A parent paused this device remotely: stop playback and return to the pause screen on Home.
+  void _closeIfRemotelyPaused(AppProvider provider) {
+    if (_isClosingForRemotePause || !provider.isRemotePaused || provider.isParentRemoteMode) return;
+    _isClosingForRemotePause = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (_isImmersiveLandscape) _exitFullscreen();
+      Navigator.of(context).popUntil((route) => route.isFirst);
+    });
   }
 
   void _startWatchTracker() {
@@ -126,7 +150,8 @@ class _KidPlayerScreenState extends State<KidPlayerScreen> {
         timer.cancel();
         return;
       }
-      final isPlaying = (_controller != null && _controller!.value.isInitialized && _controller!.value.isPlaying) || _useEmbed;
+      final isPlaying = (_controller != null && _controller!.value.isInitialized && _controller!.value.isPlaying) ||
+          (_useEmbed && !_hasError && !_isTimeUp);
       if (isPlaying) {
         _accumulatedSessionSeconds += 1;
         if (_accumulatedSessionSeconds >= 300) {
@@ -333,6 +358,19 @@ class _KidPlayerScreenState extends State<KidPlayerScreen> {
       _isTimeUp = false;
       _isAutoAdvancing = false;
     });
+
+    // Swiping between videos counts too, not only letting one play to the end
+    final provider = context.read<AppProvider>();
+    if (provider.isAutoplaySessionLimitReached) {
+      provider.markAutoplaySessionLimitFired();
+      _controller?.pause();
+      setState(() {
+        _useEmbed = false;
+        _isTimeUp = true;
+        _isBlockedBeforePlayback = true;
+      });
+      return;
+    }
 
     _initControllerForVideo(_currentVideo);
   }
@@ -577,6 +615,7 @@ class _KidPlayerScreenState extends State<KidPlayerScreen> {
   Widget build(BuildContext context) {
     final provider = context.watch<AppProvider>();
     _savedOrientationMode = provider.orientationMode;
+    _closeIfRemotelyPaused(provider);
 
     final mediaQuery = MediaQuery.of(context);
     final padding = mediaQuery.padding;
@@ -680,21 +719,16 @@ class _KidPlayerScreenState extends State<KidPlayerScreen> {
                   ),
                 ),
 
-              // Single Compact Action Center Trigger + Expandable Panel
+              // Single round button that fans out into icon-only actions
               if (!_isLocked && !_isRightDrawerOpen && (_showControls || _useEmbed || _isActionCenterOpen))
                 Positioned(
                   right: padding.right + 12,
                   top: padding.top + (isLandscape ? 8 : 14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _buildActionCenterTrigger(),
-                      if (_isActionCenterOpen) ...[
-                        const SizedBox(height: 10),
-                        _buildActionCenterPanel(context, provider, isLandscape: isLandscape),
-                      ],
-                    ],
+                  child: PlayerActionMenu(
+                    keyPrefix: 'player',
+                    isOpen: _isActionCenterOpen,
+                    onToggle: _toggleActionCenter,
+                    actions: _buildActions(provider, isLandscape: isLandscape),
                   ),
                 ),
 
@@ -750,288 +784,89 @@ class _KidPlayerScreenState extends State<KidPlayerScreen> {
     );
   }
 
-  Widget _buildActionCenterTrigger() {
-    return Tooltip(
-      message: _isActionCenterOpen ? 'Close Action Center' : 'Action Center',
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          key: const Key('player_action_center_trigger'),
-          borderRadius: BorderRadius.circular(24),
-          onTap: () {
-            setState(() {
-              _isActionCenterOpen = !_isActionCenterOpen;
-            });
-            if (!_isActionCenterOpen) {
-              _resetControlsTimer();
-            } else {
-              _hideControlsTimer?.cancel();
-            }
-          },
-          child: Container(
-            height: 42,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            decoration: BoxDecoration(
-              color: _isActionCenterOpen
-                  ? KidColors.primary.withValues(alpha: 0.92)
-                  : Colors.black.withValues(alpha: 0.62),
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(
-                color: _isActionCenterOpen ? Colors.white54 : Colors.white24,
-                width: 0.9,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.35),
-                  blurRadius: 8,
-                ),
-              ],
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  _isActionCenterOpen ? Icons.close_rounded : Icons.tune_rounded,
-                  color: Colors.white,
-                  size: 20,
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  _isActionCenterOpen ? 'Close' : 'Actions',
-                  style: const TextStyle(
-                    fontFamily: 'Roboto',
-                    color: Colors.white,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
+  void _toggleActionCenter() {
+    setState(() => _isActionCenterOpen = !_isActionCenterOpen);
+    if (_isActionCenterOpen) {
+      _hideControlsTimer?.cancel();
+    } else {
+      _resetControlsTimer();
+    }
   }
 
-  Widget _buildActionCenterPanel(
-    BuildContext context,
-    AppProvider provider, {
-    required bool isLandscape,
-  }) {
-    return Container(
-      key: const Key('player_action_center_panel'),
-      width: 224,
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: KidColors.cardDark.withValues(alpha: 0.96),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.white24, width: 1.0),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.55),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Padding(
-            padding: EdgeInsets.only(left: 8, right: 8, top: 2, bottom: 6),
-            child: Text(
-              'Action Center',
-              style: TextStyle(
-                fontFamily: 'Roboto',
-                color: Colors.white70,
-                fontSize: 11.5,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.4,
-              ),
-            ),
-          ),
-          _buildActionCenterItem(
-            icon: Icons.arrow_back_rounded,
-            label: 'Exit Player',
-            onTap: () {
-              setState(() => _isActionCenterOpen = false);
-              if (_isImmersiveLandscape) {
-                _exitFullscreen();
-              }
-              Navigator.of(context).pop();
-            },
-          ),
-          _buildActionCenterItem(
-            icon: isLandscape
-                ? Icons.stay_current_portrait_rounded
-                : Icons.stay_current_landscape_rounded,
-            label: isLandscape ? 'Portrait Mode' : 'Landscape Mode',
-            onTap: () {
-              setState(() => _isActionCenterOpen = false);
-              _toggleOrientation(toLandscape: !isLandscape);
-            },
-          ),
-          _buildActionCenterItem(
-            icon: Icons.lock_outline_rounded,
-            label: 'Lock Screen',
-            onTap: () => setState(() {
-              _isActionCenterOpen = false;
-              _isLocked = true;
-              _showControls = false;
-              _isRightDrawerOpen = false;
-            }),
-          ),
-          if (provider.playerSidebarEnabled)
-            _buildActionCenterItem(
-              icon: Icons.playlist_play_rounded,
-              label: 'Up Next',
-              onTap: () => setState(() {
-                _isActionCenterOpen = false;
-                _isRightDrawerOpen = true;
-              }),
-            ),
-          _buildActionCenterItem(
-            icon: _isMuted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
-            label: _isMuted ? 'Unmute Audio' : 'Mute Audio',
-            onTap: () {
-              _toggleMute();
-              setState(() => _isActionCenterOpen = false);
-            },
-          ),
-          const Divider(color: Colors.white12, height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: _buildActionCenterQuickSeek(
-                  icon: Icons.replay_10_rounded,
-                  label: '-10s',
-                  onTap: () => _seekRelative(-10),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _buildActionCenterQuickSeek(
-                  icon: Icons.forward_10_rounded,
-                  label: '+10s',
-                  onTap: () => _seekRelative(10),
-                ),
-              ),
-            ],
-          ),
-          if (provider.multiProfilesEnabled) ...[
-            const Divider(color: Colors.white12, height: 12),
-            _buildActionCenterProfileItem(provider),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildActionCenterItem({
-    required IconData icon,
-    required String label,
-    required VoidCallback onTap,
-  }) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-          child: Row(
-            children: [
-              Icon(icon, color: Colors.white, size: 20),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  label,
-                  style: const TextStyle(
-                    fontFamily: 'Roboto',
-                    color: Colors.white,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildActionCenterQuickSeek({
-    required IconData icon,
-    required String label,
-    required VoidCallback onTap,
-  }) {
-    return Material(
-      color: Colors.white.withValues(alpha: 0.08),
-      borderRadius: BorderRadius.circular(10),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(10),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 7),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, color: Colors.white, size: 18),
-              const SizedBox(width: 4),
-              Text(
-                label,
-                style: const TextStyle(
-                  fontFamily: 'Roboto',
-                  color: Colors.white,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildActionCenterProfileItem(AppProvider provider) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+  List<PlayerAction> _buildActions(AppProvider provider, {required bool isLandscape}) {
+    return [
+      PlayerAction(
+        id: 'exit',
+        label: 'Exit player',
+        icon: Icons.arrow_back_rounded,
         onTap: () {
           setState(() => _isActionCenterOpen = false);
-          KidProfileSwitcherSheet.show(context);
+          if (_isImmersiveLandscape) {
+            _exitFullscreen();
+          }
+          Navigator.of(context).pop();
         },
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          child: Row(
-            children: [
-              ChildAvatar(
-                avatarIcon: provider.activeProfile?.avatarIcon ?? 'bear',
-                radius: 12,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  provider.activeProfile?.name ?? 'Switch Profile',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontFamily: 'Roboto',
-                    color: Colors.white,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
-    );
+      PlayerAction(
+        id: 'lock',
+        label: 'Lock screen',
+        icon: Icons.lock_outline_rounded,
+        onTap: () => setState(() {
+          _isActionCenterOpen = false;
+          _isLocked = true;
+          _showControls = false;
+          _isRightDrawerOpen = false;
+        }),
+      ),
+      PlayerAction(
+        id: 'rotate',
+        label: isLandscape ? 'Portrait mode' : 'Landscape mode',
+        icon: isLandscape ? Icons.stay_current_portrait_rounded : Icons.stay_current_landscape_rounded,
+        onTap: () {
+          setState(() => _isActionCenterOpen = false);
+          _toggleOrientation(toLandscape: !isLandscape);
+        },
+      ),
+      // Mute and seek keep the menu open so they can be tapped repeatedly
+      PlayerAction(
+        id: 'mute',
+        label: _isMuted ? 'Unmute' : 'Mute',
+        icon: _isMuted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+        onTap: _toggleMute,
+      ),
+      PlayerAction(
+        id: 'rewind',
+        label: 'Back 10 seconds',
+        icon: Icons.replay_10_rounded,
+        onTap: () => _seekRelative(-10),
+      ),
+      PlayerAction(
+        id: 'forward',
+        label: 'Forward 10 seconds',
+        icon: Icons.forward_10_rounded,
+        onTap: () => _seekRelative(10),
+      ),
+      if (provider.playerSidebarEnabled)
+        PlayerAction(
+          id: 'up_next',
+          label: 'Up next',
+          icon: Icons.playlist_play_rounded,
+          onTap: () => setState(() {
+            _isActionCenterOpen = false;
+            _isRightDrawerOpen = true;
+          }),
+        ),
+      if (provider.multiProfilesEnabled)
+        PlayerAction(
+          id: 'profile',
+          label: 'Switch profile',
+          onTap: () {
+            setState(() => _isActionCenterOpen = false);
+            KidProfileSwitcherSheet.show(context);
+          },
+          child: ChildAvatar(avatarIcon: provider.activeProfile?.avatarIcon ?? 'bear', radius: 16),
+        ),
+    ];
   }
 
   Widget _buildControlsOverlay(
@@ -1039,141 +874,148 @@ class _KidPlayerScreenState extends State<KidPlayerScreen> {
     Duration duration,
     EdgeInsets padding,
   ) {
-    return Container(
-      color: Colors.black.withValues(alpha: 0.35),
-      child: SafeArea(
-        child: Stack(
-          children: [
-            // Center Play/Pause & Skip buttons
-            Center(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.replay_10_rounded, color: Colors.white, size: 32),
-                    tooltip: 'Replay 10s',
-                    onPressed: () => _seekRelative(-10),
-                  ),
-                  const SizedBox(width: 20),
-                  GestureDetector(
-                    onTap: _togglePlayPause,
-                    child: Container(
-                      width: 62,
-                      height: 62,
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.7),
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white30, width: 1.2),
-                      ),
-                      child: Icon(
-                        _controller?.value.isPlaying == true ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                        color: Colors.white,
-                        size: 38,
+    return Stack(
+      children: [
+        // The dimming layer must not swallow swipes and taps meant for the video below
+        Positioned.fill(
+          child: IgnorePointer(
+            child: ColoredBox(color: Colors.black.withValues(alpha: 0.35)),
+          ),
+        ),
+        SafeArea(
+          child: Stack(
+            children: [
+              // Center Play/Pause & Skip buttons
+              Center(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.replay_10_rounded, color: Colors.white, size: 32),
+                      tooltip: 'Replay 10s',
+                      onPressed: () => _seekRelative(-10),
+                    ),
+                    const SizedBox(width: 20),
+                    GestureDetector(
+                      onTap: _togglePlayPause,
+                      child: Container(
+                        width: 62,
+                        height: 62,
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.7),
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white30, width: 1.2),
+                        ),
+                        child: Icon(
+                          _controller?.value.isPlaying == true ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                          color: Colors.white,
+                          size: 38,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 20),
-                  IconButton(
-                    icon: const Icon(Icons.forward_10_rounded, color: Colors.white, size: 32),
-                    tooltip: 'Forward 10s',
-                    onPressed: () => _seekRelative(10),
-                  ),
-                ],
+                    const SizedBox(width: 20),
+                    IconButton(
+                      icon: const Icon(Icons.forward_10_rounded, color: Colors.white, size: 32),
+                      tooltip: 'Forward 10s',
+                      onPressed: () => _seekRelative(10),
+                    ),
+                  ],
+                ),
               ),
-            ),
 
-            // Bottom Video Title, Red Scrubber Bar & Timestamps (No quality badges)
-            Positioned(
-              left: 14,
-              right: 14,
-              bottom: 8,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // Title positioned at the BOTTOM
-                  Padding(
-                    padding: const EdgeInsets.only(left: 4, right: 60, bottom: 4),
-                    child: Text(
-                      _cleanTitle,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontFamily: 'Roboto',
-                        color: Colors.white,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        shadows: [
-                          Shadow(color: Colors.black87, blurRadius: 4),
+              // Bottom Video Title, Red Scrubber Bar & Timestamps (No quality badges)
+              Positioned(
+                left: 14,
+                right: 14,
+                bottom: 8,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Title positioned at the BOTTOM
+                    Padding(
+                      padding: const EdgeInsets.only(left: 4, right: 60, bottom: 4),
+                      child: Text(
+                        _cleanTitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontFamily: 'Roboto',
+                          color: Colors.white,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          shadows: [
+                            Shadow(color: Colors.black87, blurRadius: 4),
+                          ],
+                        ),
+                      ),
+                    ),
+                    ValueListenableBuilder<Duration>(
+                      valueListenable: _positionNotifier,
+                      builder: (context, position, _) => Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _buildRedScrubber(position, duration),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  '${_formatDuration(position)} / ${_formatDuration(duration)}',
+                                  style: const TextStyle(
+                                    fontFamily: 'Roboto',
+                                    color: Colors.white70,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    // Toddler Lock quick button
+                                    IconButton(
+                                      visualDensity: VisualDensity.compact,
+                                      icon: const Icon(Icons.lock_outline_rounded, color: Colors.white70, size: 18),
+                                      tooltip: 'Lock screen',
+                                      onPressed: () => setState(() {
+                                        _isLocked = true;
+                                        _showControls = false;
+                                      }),
+                                    ),
+                                    // Orientation toggle button
+                                    IconButton(
+                                      visualDensity: VisualDensity.compact,
+                                      icon: Icon(
+                                        MediaQuery.of(context).orientation == Orientation.landscape
+                                            ? Icons.fullscreen_exit_rounded
+                                            : Icons.fullscreen_rounded,
+                                        color: Colors.white70,
+                                        size: 20,
+                                      ),
+                                      tooltip: MediaQuery.of(context).orientation == Orientation.landscape
+                                          ? 'Exit Fullscreen'
+                                          : 'Fullscreen',
+                                      onPressed: () {
+                                        final isLand = MediaQuery.of(context).orientation == Orientation.landscape;
+                                        _toggleOrientation(toLandscape: !isLand);
+                                      },
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
                         ],
                       ),
                     ),
-                  ),
-                  ValueListenableBuilder<Duration>(
-                    valueListenable: _positionNotifier,
-                    builder: (context, position, _) => Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _buildRedScrubber(position, duration),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                '${_formatDuration(position)} / ${_formatDuration(duration)}',
-                                style: const TextStyle(
-                                  fontFamily: 'Roboto',
-                                  color: Colors.white70,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  // Toddler Lock quick button
-                                  IconButton(
-                                    visualDensity: VisualDensity.compact,
-                                    icon: const Icon(Icons.lock_outline_rounded, color: Colors.white70, size: 18),
-                                    tooltip: 'Lock screen',
-                                    onPressed: () => setState(() {
-                                      _isLocked = true;
-                                      _showControls = false;
-                                    }),
-                                  ),
-                                  // Orientation toggle button
-                                  IconButton(
-                                    visualDensity: VisualDensity.compact,
-                                    icon: Icon(
-                                      MediaQuery.of(context).orientation == Orientation.landscape
-                                          ? Icons.fullscreen_exit_rounded
-                                          : Icons.fullscreen_rounded,
-                                      color: Colors.white70,
-                                      size: 20,
-                                    ),
-                                    tooltip: MediaQuery.of(context).orientation == Orientation.landscape
-                                        ? 'Exit Fullscreen'
-                                        : 'Fullscreen',
-                                    onPressed: () {
-                                      final isLand = MediaQuery.of(context).orientation == Orientation.landscape;
-                                      _toggleOrientation(toLandscape: !isLand);
-                                    },
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
+      ],
     );
   }
 
@@ -1292,7 +1134,12 @@ class _KidPlayerScreenState extends State<KidPlayerScreen> {
       _isAutoAdvancing = false;
     });
 
-    _playNextVideo();
+    if (_isBlockedBeforePlayback) {
+      _isBlockedBeforePlayback = false;
+      _initControllerForVideo(_currentVideo);
+    } else {
+      _playNextVideo();
+    }
   }
 
   Widget _buildPlayerSurface() {

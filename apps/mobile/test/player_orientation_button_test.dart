@@ -228,11 +228,15 @@ void main() {
 
       final panel = find.byKey(const Key('player_action_center_panel'));
       expect(panel, findsOneWidget);
-      expect(find.descendant(of: panel, matching: find.text('Action Center')), findsOneWidget);
-      expect(find.descendant(of: panel, matching: find.text('Exit Player')), findsOneWidget);
-      expect(find.descendant(of: panel, matching: find.text('Landscape Mode')), findsOneWidget);
-      expect(find.descendant(of: panel, matching: find.text('Lock Screen')), findsOneWidget);
-      expect(find.descendant(of: panel, matching: find.text('Up Next')), findsNothing);
+      // Icons only: no words anywhere in the menu
+      expect(find.descendant(of: panel, matching: find.byType(Text)), findsNothing);
+      expect(find.text('Actions'), findsNothing);
+      for (final id in ['exit', 'lock', 'rotate', 'mute', 'rewind', 'forward']) {
+        expect(find.byKey(Key('player_action_$id')), findsOneWidget, reason: id);
+      }
+      expect(find.byKey(const Key('player_action_up_next')), findsNothing);
+      expect(find.byKey(const Key('player_action_profile')), findsNothing);
+      expect(find.bySemanticsLabel('Lock screen'), findsOneWidget);
       expect(find.byIcon(Icons.stay_current_landscape_rounded), findsOneWidget);
     });
 
@@ -257,7 +261,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Tap Landscape Mode inside Action Center
-      await tester.tap(find.text('Landscape Mode'));
+      await tester.tap(find.byKey(const Key('player_action_rotate')));
       await tester.pumpAndSettle();
 
       // Provider orientation mode switched to landscape and Action Center closed
@@ -301,7 +305,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('player_action_center_panel')), findsOneWidget);
-      expect(find.text('Portrait Mode'), findsOneWidget);
+      expect(find.bySemanticsLabel('Portrait mode'), findsOneWidget);
       expect(find.byIcon(Icons.stay_current_portrait_rounded), findsOneWidget);
     });
 

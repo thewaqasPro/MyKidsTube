@@ -15,7 +15,7 @@ export const POST: APIRoute = async (context) => {
   const corsHeaders = getCorsHeaders(context.request, { methods: ['POST', 'OPTIONS'], isStateChanging: true });
 
   // Rate-limit: 10 attempts/minute per IP
-  const rateLimit = checkRateLimit(context.request, 10, 60000);
+  const rateLimit = checkRateLimit(context.request, 10, 60000, 'device-pair');
   if (!rateLimit.allowed) {
     return createRateLimitResponse();
   }
@@ -125,8 +125,8 @@ export const POST: APIRoute = async (context) => {
 
     // 4. Bind device strictly to parent's ctx.familyId
     const updateQuery = sanitizedDeviceName
-      ? `UPDATE devices SET status = 'paired', used = 1, profile_id = ?, family_id = ?, auth_token = ?, raw_token_pending = ?, device_name = ? WHERE id = ? AND (used = 0 OR used IS NULL)`
-      : `UPDATE devices SET status = 'paired', used = 1, profile_id = ?, family_id = ?, auth_token = ?, raw_token_pending = ? WHERE id = ? AND (used = 0 OR used IS NULL)`;
+      ? `UPDATE devices SET status = 'paired', used = 1, profile_id = ?, family_id = ?, auth_token = ?, raw_token_pending = ?, expires_at = NULL, device_name = ? WHERE id = ? AND (used = 0 OR used IS NULL)`
+      : `UPDATE devices SET status = 'paired', used = 1, profile_id = ?, family_id = ?, auth_token = ?, raw_token_pending = ?, expires_at = NULL WHERE id = ? AND (used = 0 OR used IS NULL)`;
 
     const bindArgs = sanitizedDeviceName
       ? [profileId, ctx.familyId, tokenHash, rawToken, sanitizedDeviceName, device.id]

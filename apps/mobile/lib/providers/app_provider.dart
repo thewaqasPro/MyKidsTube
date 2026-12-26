@@ -178,6 +178,19 @@ class AppProvider extends ChangeNotifier {
     return elapsedMinutes >= _autoplaySessionLimitMinutes;
   }
 
+  /// The limit was hit and no grown-up has extended it yet: players must stay blocked.
+  bool get isWatchLimitLocked =>
+      _limitFiredThisSession && _autoplayEnabled && _autoplaySessionLimitMinutes > 0;
+
+  /// Android can keep the app in memory for days; each calendar day starts a fresh session.
+  void startNewSessionIfNewDay() {
+    final now = DateTime.now();
+    final start = _sessionStartTime;
+    if (now.year == start.year && now.month == start.month && now.day == start.day) return;
+    _sessionStartTime = now;
+    _limitFiredThisSession = false;
+  }
+
   int get catalogLimit => _catalogLimit;
   bool get autoRotateCatalog => _autoRotateCatalog;
   bool get isCatalogNearLimit => allVideos.length >= 180;
@@ -584,6 +597,11 @@ class AppProvider extends ChangeNotifier {
         }
         if (_accountMode != AccountMode.parentRemote && _isDevicePaired) {
           _accountMode = AccountMode.kidPaired;
+        }
+        if (_accountMode == AccountMode.kidPaired) {
+          // Restarting the app offline must not lift a parent's remote pause
+          _isRemotePaused = await _db.getSetting('remote_paused') == 'true';
+          _remoteLockMessage = await _db.getSetting('remote_lock_message') ?? '';
         }
 
         final savedProfileId = await _db.getSetting('current_profile_id');
@@ -1155,6 +1173,10 @@ class AppProvider extends ChangeNotifier {
 
   Future<void> pruneStaleVideos(List<String> videoIds) async {
     if (videoIds.isEmpty) return;
+    if (isParentRemoteMode) {
+      // Otherwise the videos vanish from the parent's phone but stay on the kids' devices
+      await _api.deleteVideos(_vpsUrl, videoIds);
+    }
     await _db.deleteVideos(videoIds);
     await _loadFromLocalDb();
     notifyListeners();
@@ -1745,6 +1767,7 @@ class AppProvider extends ChangeNotifier {
     if (settings['remote_lock_message'] != null) {
       _remoteLockMessage = settings['remote_lock_message'].toString();
     }
+    await _persistRemotePause();
     if (settings['multi_profiles_enabled'] != null) {
       _multiProfilesEnabled =
           settings['multi_profiles_enabled'] == true || settings['multi_profiles_enabled'] == 1;
@@ -1755,6 +1778,14 @@ class AppProvider extends ChangeNotifier {
           settings['player_sidebar_enabled'] == true || settings['player_sidebar_enabled'] == 1;
       try { await _db.setPlayerSidebarEnabled(_playerSidebarEnabled); } catch (_) {}
     }
+  }
+
+  Future<void> _persistRemotePause() async {
+    if (_accountMode == AccountMode.parentRemote) return;
+    try {
+      await _db.setSetting('remote_paused', _isRemotePaused ? 'true' : 'false');
+      await _db.setSetting('remote_lock_message', _remoteLockMessage);
+    } catch (_) {}
   }
 
   /// Syncs a paired kid device against GET /api/v1/sync using version-stamped delta checks.
@@ -1780,6 +1811,10 @@ class AppProvider extends ChangeNotifier {
       _isDevicePaired = false;
       _accountMode = AccountMode.standalone;
       _cloudSyncTimer?.cancel();
+      // Nobody can resume an unpaired device remotely, so don't leave it paused forever
+      _isRemotePaused = false;
+      _remoteLockMessage = '';
+      await _persistRemotePause();
       try {
         await _db.setSetting('is_device_paired', 'false');
         await _db.setSetting('account_mode', 'standalone');
@@ -1839,6 +1874,12 @@ class AppProvider extends ChangeNotifier {
       if (vids.isNotEmpty) {
         await _db.batchUpsertCatalog(cats, vids, profileId: activePId);
         final validIds = vids.map((v) => v.id).toList();
+        // Videos that came from the parent's cloud library go as soon as the parent removes them,
+        // however many. Ones added on this device ('embed') keep the mass-removal safety cap.
+        final localOnlyIds = (await _db.getAllVideos(profileId: activePId))
+            .where((v) => v.status == 'embed')
+            .map((v) => v.id);
+        await _db.pruneRemovedVideos([...validIds, ...localOnlyIds], profileId: activePId, force: true);
         await _db.pruneRemovedVideos(validIds, profileId: activePId, force: false);
       } else if (syncRes['catalog_cleared'] == true) {
         await _db.pruneRemovedVideos([], profileId: activePId, allowEmpty: true, force: true);

@@ -59,7 +59,7 @@ export const ALL: APIRoute = async (context) => {
 
   // 2. Rate-limit credential endpoints (20 attempts/minute per IP)
   if (subpath.startsWith('sign-up') || subpath.startsWith('sign-in')) {
-    const rateLimit = checkRateLimit(context.request, 20, 60000);
+    const rateLimit = checkRateLimit(context.request, 20, 60000, 'auth');
     if (!rateLimit.allowed) {
       return createRateLimitResponse();
     }

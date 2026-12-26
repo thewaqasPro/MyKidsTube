@@ -52,7 +52,10 @@ export const PUT: APIRoute = async (context) => {
     const args: unknown[] = [];
 
     if (body.daily_limit_minutes !== undefined) {
-      const mins = Math.max(5, Math.min(480, Math.floor(Number(body.daily_limit_minutes) || 60)));
+      // 0 means "Unlimited" in both the app and the Studio
+      const requested = Number(body.daily_limit_minutes);
+      const mins =
+        requested === 0 ? 0 : Math.max(5, Math.min(480, Math.floor(requested || 60)));
       updates.push('daily_limit_minutes = ?');
       args.push(mins);
     }

@@ -62,53 +62,51 @@ export const POST: APIRoute = async (context) => {
         new Set(body.events.map((ev: any) => String(ev.video_id).trim()))
       );
 
-      const placeholders = uniqueVideoIds.map(() => '?').join(',');
-      const existingRows = await db
-        .prepare(`SELECT id, youtube_id FROM videos WHERE family_id = ? AND (id IN (${placeholders}) OR youtube_id IN (${placeholders}))`)
-        .bind(ctx.familyId, ...uniqueVideoIds, ...uniqueVideoIds)
-        .all();
+      // D1 allows 100 bound parameters per statement; each ID is bound twice plus the family ID
+      const existingRows: any[] = [];
+      for (let i = 0; i < uniqueVideoIds.length; i += 45) {
+        const chunk = uniqueVideoIds.slice(i, i + 45);
+        const placeholders = chunk.map(() => '?').join(',');
+        const found = await db
+          .prepare(`SELECT id, youtube_id FROM videos WHERE family_id = ? AND (id IN (${placeholders}) OR youtube_id IN (${placeholders}))`)
+          .bind(ctx.familyId, ...chunk, ...chunk)
+          .all();
+        existingRows.push(...((found?.results as any[]) || []));
+      }
 
       const validIdSet = new Set<string>();
       const ytToRowId = new Map<string, string>();
-      if (existingRows?.results) {
-        for (const row of existingRows.results as any[]) {
-          if (row.id) validIdSet.add(row.id);
-          if (row.youtube_id) {
-            validIdSet.add(row.youtube_id);
-            ytToRowId.set(row.youtube_id, row.id);
-          }
-        }
-      }
-
-      // If any video_id in the batch is bogus (not in videos table), reject the entire batch with 400
-      for (const ev of body.events) {
-        const vId = String(ev.video_id).trim();
-        if (!validIdSet.has(vId)) {
-          return new Response(
-            JSON.stringify({
-              error: 'bad_request',
-              message: `Video ID '${vId}' not found in catalog`,
-              bogus_video_id: vId,
-            }),
-            {
-              status: 400,
-              headers: { 'Content-Type': 'application/json', ...corsHeaders },
-            }
-          );
+      for (const row of existingRows) {
+        if (row.id) validIdSet.add(row.id);
+        if (row.youtube_id) {
+          validIdSet.add(row.youtube_id);
+          ytToRowId.set(row.youtube_id, row.id);
         }
       }
 
       const statements: any[] = [];
       const syncedIds: string[] = [];
+      let skippedCount = 0;
 
       for (const ev of body.events) {
         const rawVId = String(ev.video_id).trim();
+
+        // Videos no longer in the catalog are never recorded, but they are acknowledged:
+        // rejecting the batch would make the device resend it forever and block newer events.
+        if (!validIdSet.has(rawVId)) {
+          if (ev.id) syncedIds.push(ev.id);
+          skippedCount++;
+          continue;
+        }
         const vId = ytToRowId.get(rawVId) || rawVId;
-        const dId = ev.device_id || (isDevice ? ctx.deviceId : 'kids_tablet');
+        const dId = isDevice ? ctx.deviceId : ev.device_id || 'kids_tablet';
         const pId = ev.profile_id || (isDevice ? ctx.profileId : 'kids_all');
 
         const secs = Math.max(0, Math.min(86400, Math.floor(Number(ev.seconds_watched) || 0)));
-        if (secs <= 0) continue;
+        if (secs <= 0) {
+          if (ev.id) syncedIds.push(ev.id);
+          continue;
+        }
 
         const duration = Math.max(0, Math.min(86400, Math.floor(Number(ev.video_duration) || 0)));
         const completionRate = duration > 0 ? Math.max(0.0, Math.min(1.0, Number((secs / duration).toFixed(3)))) : 0.0;
@@ -154,7 +152,7 @@ export const POST: APIRoute = async (context) => {
         });
       }
 
-      return new Response(JSON.stringify({ success: true, synced_count: syncedIds.length, synced_ids: syncedIds }), {
+      return new Response(JSON.stringify({ success: true, synced_count: syncedIds.length, synced_ids: syncedIds, skipped_count: skippedCount }), {
         status: 200,
         headers: { 'Content-Type': 'application/json', ...corsHeaders },
       });

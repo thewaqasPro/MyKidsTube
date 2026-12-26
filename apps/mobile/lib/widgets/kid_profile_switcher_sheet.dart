@@ -215,12 +215,17 @@ class KidProfileSwitcherSheet extends StatelessWidget {
                       ),
                       onPressed: () => _promptAddProfile(context, provider),
                     ),
-                    Text(
-                      'Parent PIN Required for Edit',
-                      style: TextStyle(
-                        fontFamily: 'Roboto',
-                        color: Colors.white.withValues(alpha: 0.35),
-                        fontSize: 11,
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        'Parent PIN Required for Edit',
+                        textAlign: TextAlign.right,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: 'Roboto',
+                          color: Colors.white.withValues(alpha: 0.35),
+                          fontSize: 11,
+                        ),
                       ),
                     ),
                   ],
@@ -244,33 +249,35 @@ class KidProfileSwitcherSheet extends StatelessWidget {
           'Parent Verification',
           style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 17),
         ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Enter your 4-digit Parent PIN to add a child profile:',
-              style: TextStyle(color: KidColors.textMuted, fontSize: 13),
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: pinController,
-              keyboardType: TextInputType.number,
-              obscureText: true,
-              autofocus: true,
-              style: const TextStyle(color: Colors.white, fontSize: 18, letterSpacing: 4),
-              decoration: InputDecoration(
-                hintText: '••••',
-                hintStyle: const TextStyle(color: Colors.white24, letterSpacing: 4),
-                filled: true,
-                fillColor: KidColors.bgDark,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: KidColors.borderDark),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Enter your 4-digit Parent PIN to add a child profile:',
+                style: TextStyle(color: KidColors.textMuted, fontSize: 13),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: pinController,
+                keyboardType: TextInputType.number,
+                obscureText: true,
+                autofocus: true,
+                style: const TextStyle(color: Colors.white, fontSize: 18, letterSpacing: 4),
+                decoration: InputDecoration(
+                  hintText: '••••',
+                  hintStyle: const TextStyle(color: Colors.white24, letterSpacing: 4),
+                  filled: true,
+                  fillColor: KidColors.bgDark,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(color: KidColors.borderDark),
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
         actions: [
           TextButton(
@@ -373,12 +380,12 @@ class KidProfileSwitcherSheet extends StatelessWidget {
                 const SizedBox(height: 18),
                 const Text('Age Bracket:', style: TextStyle(color: KidColors.textMuted, fontSize: 13)),
                 const SizedBox(height: 6),
-                Row(
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
                   children: [
                     _buildAgeChip('preschool', 'Preschool', selectedAge, (val) => setLocalState(() => selectedAge = val)),
-                    const SizedBox(width: 8),
                     _buildAgeChip('elementary', 'Elementary', selectedAge, (val) => setLocalState(() => selectedAge = val)),
-                    const SizedBox(width: 8),
                     _buildAgeChip('all', 'All Ages', selectedAge, (val) => setLocalState(() => selectedAge = val)),
                   ],
                 ),

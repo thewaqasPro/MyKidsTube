@@ -239,12 +239,8 @@ export async function getAuthenticatedDevice(context: any): Promise<{ user: any;
       .get();
 
     if (deviceRow && deviceRow.status === 'paired') {
-      if (deviceRow.expiresAt) {
-        const expiresAt = new Date(deviceRow.expiresAt).getTime();
-        if (expiresAt <= Date.now()) {
-          return null;
-        }
-      }
+      // devices.expires_at is the 10-minute lifetime of the *pairing code*, not of the
+      // device token. Paired devices stay valid until a parent unpairs them.
       return {
         user: { id: deviceRow.id, name: deviceRow.deviceName, email: `${deviceRow.id}@device.kidstube.local`, role: 'device' },
         session: { id: `device_${deviceRow.id}`, userId: deviceRow.id },

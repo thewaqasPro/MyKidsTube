@@ -5,7 +5,7 @@ import { checkRateLimit, createRateLimitResponse } from '../../../lib/rateLimit'
 
 export const POST: APIRoute = async (context) => {
   // 1. Rate-limit PIN attempts: 10 attempts per minute per IP
-  const rateLimit = checkRateLimit(context.request, 10, 60000);
+  const rateLimit = checkRateLimit(context.request, 10, 60000, 'pin-login');
   const clientIp =
     context.request.headers.get('CF-Connecting-IP') ||
     context.request.headers.get('x-real-ip') ||

@@ -334,11 +334,14 @@ class _ParentAnalyticsScreenState extends State<ParentAnalyticsScreen> {
                           children: [
                             const Icon(Icons.favorite_rounded, color: KidColors.green, size: 20),
                             const SizedBox(width: 8),
-                            const Text(
-                              'Content Kids Love Most',
-                              style: TextStyle(color: Colors.white, fontSize: 15.5, fontWeight: FontWeight.w700),
+                            const Expanded(
+                              child: Text(
+                                'Content Kids Love Most',
+                                style: TextStyle(color: Colors.white, fontSize: 15.5, fontWeight: FontWeight.w700),
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
-                            const Spacer(),
+                            const SizedBox(width: 8),
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                               decoration: BoxDecoration(
@@ -484,11 +487,14 @@ class _ParentAnalyticsScreenState extends State<ParentAnalyticsScreen> {
                           children: [
                             const Icon(Icons.fast_forward_rounded, color: KidColors.yellow, size: 20),
                             const SizedBox(width: 8),
-                            const Text(
-                              'Passed Quickly (< 10s)',
-                              style: TextStyle(color: Colors.white, fontSize: 15.5, fontWeight: FontWeight.w700),
+                            const Expanded(
+                              child: Text(
+                                'Passed Quickly (< 10s)',
+                                style: TextStyle(color: Colors.white, fontSize: 15.5, fontWeight: FontWeight.w700),
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
-                            const Spacer(),
+                            const SizedBox(width: 8),
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                               decoration: BoxDecoration(
@@ -897,11 +903,14 @@ class _ParentAnalyticsScreenState extends State<ParentAnalyticsScreen> {
             children: [
               const Icon(Icons.insights_rounded, color: KidColors.accent, size: 20),
               const SizedBox(width: 8),
-              const Text(
-                'Audience Attention Funnel',
-                style: TextStyle(color: Colors.white, fontSize: 15.5, fontWeight: FontWeight.w700),
+              const Expanded(
+                child: Text(
+                  'Audience Attention Funnel',
+                  style: TextStyle(color: Colors.white, fontSize: 15.5, fontWeight: FontWeight.w700),
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
-              const Spacer(),
+              const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                 decoration: BoxDecoration(

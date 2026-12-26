@@ -28,7 +28,7 @@ export const POST: APIRoute = async (context) => {
   const corsHeaders = getCorsHeaders(context.request, { methods: ['POST', 'OPTIONS'], isStateChanging: true });
 
   // Rate-limit: 20 registrations/minute per IP (50 rapid calls trigger 429)
-  const rateLimit = checkRateLimit(context.request, 20, 60000);
+  const rateLimit = checkRateLimit(context.request, 20, 60000, 'device-register');
   if (!rateLimit.allowed) {
     return createRateLimitResponse();
   }

@@ -96,9 +96,11 @@ class _ParentMediaLibraryScreenState extends State<ParentMediaLibraryScreen> {
           children: [
             const Icon(Icons.delete_forever_rounded, color: KidColors.red, size: 24),
             const SizedBox(width: 10),
-            Text(
-              ids.length == 1 ? 'Delete Video?' : 'Delete ${ids.length} Videos?',
-              style: const TextStyle(color: Colors.white, fontSize: 18),
+            Expanded(
+              child: Text(
+                ids.length == 1 ? 'Delete Video?' : 'Delete ${ids.length} Videos?',
+                style: const TextStyle(color: Colors.white, fontSize: 18),
+              ),
             ),
           ],
         ),

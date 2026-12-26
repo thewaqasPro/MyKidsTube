@@ -100,7 +100,9 @@ class _ParentStorageScreenState extends State<ParentStorageScreen> {
           children: [
             Icon(Icons.delete_sweep_rounded, color: KidColors.red, size: 24),
             SizedBox(width: 10),
-            Text('Clear Offline Storage?', style: TextStyle(color: Colors.white, fontSize: 18)),
+            Expanded(
+              child: Text('Clear Offline Storage?', style: TextStyle(color: Colors.white, fontSize: 18)),
+            ),
           ],
         ),
         content: const Text(
@@ -153,7 +155,9 @@ class _ParentStorageScreenState extends State<ParentStorageScreen> {
           children: [
             Icon(Icons.refresh_rounded, color: KidColors.yellow, size: 24),
             SizedBox(width: 10),
-            Text('Reset Cache & Catalog?', style: TextStyle(color: Colors.white, fontSize: 18)),
+            Expanded(
+              child: Text('Reset Cache & Catalog?', style: TextStyle(color: Colors.white, fontSize: 18)),
+            ),
           ],
         ),
         content: const Text(

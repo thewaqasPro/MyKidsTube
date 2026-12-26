@@ -269,8 +269,13 @@ void main() {
       expect(find.text('Parent Dashboard Locked'), findsNothing);
       expect(find.text('Media Library'), findsOneWidget);
       expect(find.text('Watch Time & Analytics'), findsOneWidget);
-      expect(find.text('Device Storage & Media'), findsOneWidget);
+
+      await tester.tap(find.text('Settings'));
+      await tester.pumpAndSettle();
       expect(find.text('PIN & Security Settings'), findsOneWidget);
+      await tester.tap(find.text('Advanced & Self-Hosting'));
+      await tester.pumpAndSettle();
+      expect(find.text('Device Storage & Media'), findsOneWidget);
       expect(find.text('VPS Server Connection'), findsOneWidget);
     });
 

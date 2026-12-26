@@ -61,7 +61,7 @@ export const SecuritySessionsCard: React.FC<SecuritySessionsCardProps> = ({
           {sessionsList.map((s: any) => (
             <div
               key={s.id || s.token}
-              className="p-3.5 bg-canvas-deep border border-border rounded-xl flex items-center justify-between gap-3"
+              className="p-3.5 bg-canvas-deep border border-border rounded-xl flex flex-wrap items-center justify-between gap-3"
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div className="p-2 rounded-lg bg-sky/10 text-sky shrink-0">

@@ -215,7 +215,7 @@ export const StudioDevicesTab: React.FC<StudioDevicesTabProps> = ({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {devicesList.map((dev: any) => (
             <div key={dev.id} className="p-6 bg-surface border border-border rounded-2xl space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-3">
                   <div
                     className={`p-2.5 rounded-xl ${

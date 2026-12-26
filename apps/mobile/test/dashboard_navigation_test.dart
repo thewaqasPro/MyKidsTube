@@ -27,18 +27,22 @@ void main() {
     // Verify Primary Action
     expect(find.text('Add YouTube Video'), findsOneWidget);
 
-    // Verify Management Section Tiles
+    // Verify Management Section Tiles on Overview
     expect(find.text('Media Library'), findsOneWidget);
     expect(find.text('Watch Time & Analytics'), findsOneWidget);
-    expect(find.text('PIN & Security Settings'), findsOneWidget);
     expect(find.text('Curated Starter Pack'), findsOneWidget);
-
-    // Verify Advanced Section Tiles
-    expect(find.text('VPS Server Connection'), findsOneWidget);
-    expect(find.text('Device Storage & Media'), findsOneWidget);
 
     // Verify Return to Kids button
     expect(find.text('Return to Kids'), findsOneWidget);
+
+    // Switch to Settings tab to verify PIN & Advanced Self-Hosting tiles live there
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('PIN & Security Settings'), findsOneWidget);
+    await tester.tap(find.text('Advanced & Self-Hosting'));
+    await tester.pumpAndSettle();
+    expect(find.text('VPS Server Connection'), findsOneWidget);
+    expect(find.text('Device Storage & Media'), findsOneWidget);
   });
 
   testWidgets('Back button navigates back to previous tab and only exits on Overview with empty history', (WidgetTester tester) async {

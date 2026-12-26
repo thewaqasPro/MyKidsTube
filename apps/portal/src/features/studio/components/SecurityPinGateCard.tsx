@@ -94,7 +94,7 @@ export const SecurityPinGateCard: React.FC<SecurityPinGateCardProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center justify-between pt-1">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
           <button
             type="button"
             onClick={onToggleShowPin}
@@ -125,7 +125,7 @@ export const SecurityPinGateCard: React.FC<SecurityPinGateCardProps> = ({
 
       {pinNotice && (
         <div
-          className={`p-3 rounded-xl text-[12px] flex items-center justify-between ${
+          className={`p-3 rounded-xl text-[12px] flex flex-wrap items-center justify-between gap-2 ${
             pinNotice.type === 'success'
               ? 'bg-emerald-500/10 border border-emerald-500/20 text-emerald-300'
               : 'bg-red-500/10 border border-red-500/20 text-red-300'

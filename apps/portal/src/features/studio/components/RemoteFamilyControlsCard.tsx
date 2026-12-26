@@ -183,9 +183,9 @@ export const RemoteFamilyControlsCard: React.FC = () => {
               onChange={(e) => saveSettings({ daily_limit_minutes: Number(e.target.value) })}
               className="bg-surface border border-border rounded-xl px-3 py-2 text-xs text-white font-semibold"
             >
-              {[15, 30, 45, 60, 90, 120].map((m) => (
+              {[0, 15, 30, 45, 60, 90, 120].map((m) => (
                 <option key={m} value={m}>
-                  {m} min
+                  {m === 0 ? 'Unlimited' : `${m} min`}
                 </option>
               ))}
             </select>

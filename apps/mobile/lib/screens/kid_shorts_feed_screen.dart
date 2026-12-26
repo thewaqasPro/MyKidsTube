@@ -13,6 +13,7 @@ import '../utils/constants.dart';
 import '../widgets/child_avatar.dart';
 import '../widgets/kid_embed_player.dart';
 import '../widgets/kid_profile_switcher_sheet.dart';
+import '../widgets/player_action_menu.dart';
 import '../widgets/player_suggestion_drawer.dart';
 import '../widgets/touch_lock_overlay.dart';
 import 'kid_player_screen.dart';
@@ -33,7 +34,8 @@ class KidShortsFeedScreen extends StatefulWidget {
 }
 
 class _KidShortsFeedScreenState extends State<KidShortsFeedScreen> with TickerProviderStateMixin {
-  late InfiniteVideoQueue _queue;
+  // Starts empty so the frame drawn before a redirect to the long player is safe to build
+  InfiniteVideoQueue _queue = InfiniteVideoQueue(pool: const []);
   late PageController _pageController;
   int _currentIndex = 0;
   final Map<int, VideoPlayerController> _controllers = {};
@@ -118,8 +120,37 @@ class _KidShortsFeedScreenState extends State<KidShortsFeedScreen> with TickerPr
     WakelockPlus.enable();
 
     _startWatchTracker();
+
+    // Leaving the feed and reopening it must not get around the time limit
+    final provider = Provider.of<AppProvider>(context, listen: false);
+    provider.startNewSessionIfNewDay();
+    if (provider.isWatchLimitLocked) {
+      _isTimeUp = true;
+      _isBlockedBeforePlayback = true;
+      return;
+    }
     _initControllersForWindow(_currentIndex);
   }
+
+  /// True when the limit stopped the current short before it ever started playing.
+  bool _isBlockedBeforePlayback = false;
+  bool _isClosingForRemotePause = false;
+
+  /// Page whose end was already handled, so one video can't advance the feed twice.
+  int? _finishedIndex;
+
+  /// A parent paused this device remotely: stop playback and return to the pause screen on Home.
+  void _closeIfRemotelyPaused(AppProvider provider) {
+    if (_isClosingForRemotePause || !provider.isRemotePaused || provider.isParentRemoteMode) return;
+    _isClosingForRemotePause = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
+    });
+  }
+
+  bool _playsAsEmbed(int index) =>
+      !_controllers.containsKey(index) &&
+      (_queue.videoAt(index).needsEmbed || _failedIndices.contains(index));
 
   void _startWatchTracker() {
     _watchTrackerTimer?.cancel();
@@ -129,7 +160,8 @@ class _KidShortsFeedScreenState extends State<KidShortsFeedScreen> with TickerPr
         return;
       }
       final ctrl = _controllers[_currentIndex];
-      final isPlaying = ctrl != null && ctrl.value.isInitialized && ctrl.value.isPlaying;
+      final isPlaying = !_isTimeUp &&
+          ((ctrl != null && ctrl.value.isInitialized && ctrl.value.isPlaying) || _playsAsEmbed(_currentIndex));
       if (isPlaying) {
         _accumulatedSessionSeconds += 1;
         if (_accumulatedSessionSeconds >= 300) {
@@ -198,12 +230,33 @@ class _KidShortsFeedScreenState extends State<KidShortsFeedScreen> with TickerPr
     _flushWatchSession();
     setState(() {
       _currentIndex = index;
+      _finishedIndex = null;
     });
+
+    // Swiping between shorts counts too, not only letting one play to the end
+    final provider = Provider.of<AppProvider>(context, listen: false);
+    if (provider.isAutoplaySessionLimitReached) {
+      provider.markAutoplaySessionLimitFired();
+      _pauseAllExcept(null);
+      setState(() {
+        _isTimeUp = true;
+        _isBlockedBeforePlayback = true;
+      });
+      return;
+    }
     _initControllersForWindow(index);
   }
 
+  void _pauseAllExcept(int? index) {
+    _controllers.forEach((idx, ctrl) {
+      if (idx != index && ctrl.value.isInitialized && ctrl.value.isPlaying) ctrl.pause();
+    });
+  }
+
   void _onVideoFinished(int index) {
-    if (!mounted) return;
+    // Neighbouring pages stay loaded, so ignore them and repeated end-of-video ticks
+    if (!mounted || index != _currentIndex || _finishedIndex == index) return;
+    _finishedIndex = index;
     _flushWatchSession(isAtVideoEnd: true);
 
     final provider = Provider.of<AppProvider>(context, listen: false);
@@ -297,6 +350,9 @@ class _KidShortsFeedScreenState extends State<KidShortsFeedScreen> with TickerPr
         _createController(idx, autoPlay: idx == centerIndex);
       }
     }
+
+    // Swiping away mid-video must silence the previous short
+    _pauseAllExcept(centerIndex);
 
     // Play center video
     final centerCtrl = _controllers[centerIndex];
@@ -404,6 +460,7 @@ class _KidShortsFeedScreenState extends State<KidShortsFeedScreen> with TickerPr
     }
 
     final provider = context.watch<AppProvider>();
+    _closeIfRemotelyPaused(provider);
     final mediaQuery = MediaQuery.of(context);
     final isLandscape = mediaQuery.orientation == Orientation.landscape;
     final padding = mediaQuery.padding;
@@ -487,21 +544,16 @@ class _KidShortsFeedScreenState extends State<KidShortsFeedScreen> with TickerPr
                   ),
                 ),
 
-              // 3b. Single Compact Action Center Trigger + Expandable Panel
+              // 3b. Single round button that fans out into icon-only actions
               if (!_isLocked && !_isRightDrawerOpen)
                 Positioned(
                   right: padding.right + 12,
                   top: padding.top + (isLandscape ? 8 : 10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _buildActionCenterTrigger(),
-                      if (_isActionCenterOpen) ...[
-                        const SizedBox(height: 10),
-                        _buildActionCenterPanel(context, provider),
-                      ],
-                    ],
+                  child: PlayerActionMenu(
+                    keyPrefix: 'shorts',
+                    isOpen: _isActionCenterOpen,
+                    onToggle: () => setState(() => _isActionCenterOpen = !_isActionCenterOpen),
+                    actions: _buildActions(provider),
                   ),
                 ),
 
@@ -562,206 +614,53 @@ class _KidShortsFeedScreenState extends State<KidShortsFeedScreen> with TickerPr
     );
   }
 
-  Widget _buildActionCenterTrigger() {
-    return Tooltip(
-      message: _isActionCenterOpen ? 'Close Action Center' : 'Action Center',
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          key: const Key('shorts_action_center_trigger'),
-          borderRadius: BorderRadius.circular(24),
-          onTap: () => setState(() => _isActionCenterOpen = !_isActionCenterOpen),
-          child: Container(
-            height: 42,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            decoration: BoxDecoration(
-              color: _isActionCenterOpen
-                  ? KidColors.primary.withValues(alpha: 0.92)
-                  : Colors.black.withValues(alpha: 0.62),
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(
-                color: _isActionCenterOpen ? Colors.white54 : Colors.white24,
-                width: 0.9,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.35),
-                  blurRadius: 8,
-                ),
-              ],
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  _isActionCenterOpen ? Icons.close_rounded : Icons.tune_rounded,
-                  color: Colors.white,
-                  size: 20,
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  _isActionCenterOpen ? 'Close' : 'Actions',
-                  style: const TextStyle(
-                    fontFamily: 'Roboto',
-                    color: Colors.white,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildActionCenterPanel(BuildContext context, AppProvider provider) {
-    return Container(
-      key: const Key('shorts_action_center_panel'),
-      width: 214,
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: KidColors.cardDark.withValues(alpha: 0.96),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.white24, width: 1.0),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.55),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Padding(
-            padding: EdgeInsets.only(left: 8, right: 8, top: 2, bottom: 6),
-            child: Text(
-              'Action Center',
-              style: TextStyle(
-                fontFamily: 'Roboto',
-                color: Colors.white70,
-                fontSize: 11.5,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.4,
-              ),
-            ),
-          ),
-          _buildActionCenterItem(
-            icon: Icons.arrow_back_rounded,
-            label: 'Exit Shorts',
-            onTap: () {
-              setState(() => _isActionCenterOpen = false);
-              Navigator.of(context).pop();
-            },
-          ),
-          _buildActionCenterItem(
-            icon: Icons.lock_outline_rounded,
-            label: 'Lock Screen',
-            onTap: () => setState(() {
-              _isActionCenterOpen = false;
-              _isLocked = true;
-            }),
-          ),
-          if (provider.playerSidebarEnabled)
-            _buildActionCenterItem(
-              icon: Icons.playlist_play_rounded,
-              label: 'Up Next',
-              onTap: () => setState(() {
-                _isActionCenterOpen = false;
-                _isRightDrawerOpen = true;
-              }),
-            ),
-          _buildActionCenterItem(
-            icon: _isMuted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
-            label: _isMuted ? 'Unmute Audio' : 'Mute Audio',
-            onTap: () {
-              _toggleMute();
-              setState(() => _isActionCenterOpen = false);
-            },
-          ),
-          if (provider.multiProfilesEnabled) ...[
-            const Divider(color: Colors.white12, height: 12),
-            _buildActionCenterProfileItem(provider),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildActionCenterItem({
-    required IconData icon,
-    required String label,
-    required VoidCallback onTap,
-  }) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-          child: Row(
-            children: [
-              Icon(icon, color: Colors.white, size: 20),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  label,
-                  style: const TextStyle(
-                    fontFamily: 'Roboto',
-                    color: Colors.white,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildActionCenterProfileItem(AppProvider provider) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+  List<PlayerAction> _buildActions(AppProvider provider) {
+    return [
+      PlayerAction(
+        id: 'exit',
+        label: 'Exit shorts',
+        icon: Icons.arrow_back_rounded,
         onTap: () {
           setState(() => _isActionCenterOpen = false);
-          KidProfileSwitcherSheet.show(context);
+          Navigator.of(context).pop();
         },
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          child: Row(
-            children: [
-              ChildAvatar(
-                avatarIcon: provider.activeProfile?.avatarIcon ?? 'bear',
-                radius: 12,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  provider.activeProfile?.name ?? 'Switch Profile',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontFamily: 'Roboto',
-                    color: Colors.white,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
-    );
+      PlayerAction(
+        id: 'lock',
+        label: 'Lock screen',
+        icon: Icons.lock_outline_rounded,
+        onTap: () => setState(() {
+          _isActionCenterOpen = false;
+          _isLocked = true;
+        }),
+      ),
+      PlayerAction(
+        id: 'mute',
+        label: _isMuted ? 'Unmute' : 'Mute',
+        icon: _isMuted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+        onTap: _toggleMute,
+      ),
+      if (provider.playerSidebarEnabled)
+        PlayerAction(
+          id: 'up_next',
+          label: 'Up next',
+          icon: Icons.playlist_play_rounded,
+          onTap: () => setState(() {
+            _isActionCenterOpen = false;
+            _isRightDrawerOpen = true;
+          }),
+        ),
+      if (provider.multiProfilesEnabled)
+        PlayerAction(
+          id: 'profile',
+          label: 'Switch profile',
+          onTap: () {
+            setState(() => _isActionCenterOpen = false);
+            KidProfileSwitcherSheet.show(context);
+          },
+          child: ChildAvatar(avatarIcon: provider.activeProfile?.avatarIcon ?? 'bear', radius: 16),
+        ),
+    ];
   }
 
   Widget _buildTimeUpOverlay() {
@@ -873,7 +772,12 @@ class _KidShortsFeedScreenState extends State<KidShortsFeedScreen> with TickerPr
       _isTimeUp = false;
     });
 
-    _goToNextShort();
+    if (_isBlockedBeforePlayback) {
+      _isBlockedBeforePlayback = false;
+      _initControllersForWindow(_currentIndex);
+    } else {
+      _goToNextShort();
+    }
   }
 
   Widget _buildVideoPage(int index) {
@@ -883,7 +787,7 @@ class _KidShortsFeedScreenState extends State<KidShortsFeedScreen> with TickerPr
     final isInitializing = ctrl != null && !ctrl.value.isInitialized;
     final isCurrent = index == _currentIndex;
 
-    final isEmbed = isCurrent && !isInitializing && (video.needsEmbed || _failedIndices.contains(index));
+    final isEmbed = isCurrent && !_isTimeUp && !isInitializing && (video.needsEmbed || _failedIndices.contains(index));
 
     return GestureDetector(
       behavior: isEmbed ? HitTestBehavior.deferToChild : HitTestBehavior.opaque,

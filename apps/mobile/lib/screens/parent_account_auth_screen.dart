@@ -93,13 +93,13 @@ class _ParentAccountAuthScreenState extends State<ParentAccountAuthScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF121212),
+      backgroundColor: KidColors.bgDark,
       appBar: AppBar(
         title: Text(
           _isRegistering ? 'Create Parent Account' : 'Parent Cloud Sign In',
           style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
         ),
-        backgroundColor: const Color(0xFF1A1A1A),
+        backgroundColor: KidColors.cardDark,
         elevation: 0,
       ),
       body: Center(
@@ -110,7 +110,7 @@ class _ParentAccountAuthScreenState extends State<ParentAccountAuthScreen> {
             child: Container(
               padding: const EdgeInsets.all(22),
               decoration: BoxDecoration(
-                color: const Color(0xFF1E1E1E),
+                color: KidColors.cardDark,
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(color: Colors.white12),
               ),
@@ -291,7 +291,7 @@ class _ParentAccountAuthScreenState extends State<ParentAccountAuthScreen> {
       labelStyle: const TextStyle(color: Colors.white54, fontSize: 13.5),
       prefixIcon: Icon(icon, color: Colors.white54, size: 20),
       filled: true,
-      fillColor: const Color(0xFF141414),
+      fillColor: KidColors.bgDark,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
         borderSide: const BorderSide(color: Colors.white12),

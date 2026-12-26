@@ -202,6 +202,10 @@ void main() {
 
       await tester.pumpAndSettle();
 
+      // Switch to Screen Time tab where Autoplay & Viewing Limits live
+      await tester.tap(find.text('Screen Time'));
+      await tester.pumpAndSettle();
+
       // Verify section heading and plain labels
       expect(find.text('Autoplay & Viewing Limits'), findsOneWidget);
       expect(find.text('Autoplay Next Video'), findsOneWidget);

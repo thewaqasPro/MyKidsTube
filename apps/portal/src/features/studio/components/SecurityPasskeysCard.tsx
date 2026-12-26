@@ -74,7 +74,7 @@ export const SecurityPasskeysCard: React.FC<SecurityPasskeysCardProps> = ({
       {/* Inline Register Passkey Form */}
       {isAddingPasskeyOpen && (
         <form onSubmit={onRegisterPasskey} className="p-4 bg-canvas-deep border border-sky/30 rounded-xl space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-[12px] font-semibold text-white">Device or Key Name:</span>
             <button
               type="button"
@@ -119,7 +119,7 @@ export const SecurityPasskeysCard: React.FC<SecurityPasskeysCardProps> = ({
 
       {passkeyNotice && (
         <div
-          className={`p-3 rounded-xl text-[12px] flex items-center justify-between ${
+          className={`p-3 rounded-xl text-[12px] flex flex-wrap items-center justify-between gap-2 ${
             passkeyNotice.type === 'success'
               ? 'bg-emerald-500/10 border border-emerald-500/20 text-emerald-300'
               : 'bg-red-500/10 border border-red-500/20 text-red-300'
@@ -154,7 +154,7 @@ export const SecurityPasskeysCard: React.FC<SecurityPasskeysCardProps> = ({
           {passkeysList.map((pk: any) => (
             <div
               key={pk.id}
-              className="p-4 bg-canvas-deep border border-border rounded-xl flex items-center justify-between gap-3"
+              className="p-4 bg-canvas-deep border border-border rounded-xl flex flex-wrap items-center justify-between gap-3"
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div className="p-2 rounded-lg bg-sky/10 text-sky shrink-0">

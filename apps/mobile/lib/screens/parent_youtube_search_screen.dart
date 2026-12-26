@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../utils/constants.dart';
 import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../providers/app_provider.dart';
@@ -157,7 +158,7 @@ class _ParentYouTubeSearchScreenState extends State<ParentYouTubeSearchScreen> {
               ),
             ],
           ),
-          backgroundColor: const Color(0xFF1E1E1E),
+          backgroundColor: KidColors.cardDark,
           behavior: SnackBarBehavior.floating,
           duration: const Duration(seconds: 2),
         ),
@@ -191,7 +192,7 @@ class _ParentYouTubeSearchScreenState extends State<ParentYouTubeSearchScreen> {
               Text('Added ${toAdd.length} videos to $_targetCategory'),
             ],
           ),
-          backgroundColor: const Color(0xFF1E1E1E),
+          backgroundColor: KidColors.cardDark,
           behavior: SnackBarBehavior.floating,
           duration: const Duration(seconds: 3),
         ),
@@ -234,9 +235,9 @@ class _ParentYouTubeSearchScreenState extends State<ParentYouTubeSearchScreen> {
         }
 
         return Scaffold(
-          backgroundColor: const Color(0xFF121212),
+          backgroundColor: KidColors.bgDark,
           appBar: AppBar(
-            backgroundColor: const Color(0xFF1A1A1A),
+            backgroundColor: KidColors.cardDark,
             elevation: 0,
             title: const Text(
               'Search & Add YouTube Videos',
@@ -261,7 +262,7 @@ class _ParentYouTubeSearchScreenState extends State<ParentYouTubeSearchScreen> {
 
   Widget _buildSearchBar() {
     return Container(
-      color: const Color(0xFF1A1A1A),
+      color: KidColors.cardDark,
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -269,7 +270,7 @@ class _ParentYouTubeSearchScreenState extends State<ParentYouTubeSearchScreen> {
           // Search Input Field
           Container(
             decoration: BoxDecoration(
-              color: const Color(0xFF262626),
+              color: KidColors.cardElevated,
               borderRadius: BorderRadius.circular(12),
               border: Border.all(color: Colors.white12),
             ),
@@ -343,7 +344,7 @@ class _ParentYouTubeSearchScreenState extends State<ParentYouTubeSearchScreen> {
                     child: ActionChip(
                       label: Text(suggestion),
                       labelStyle: const TextStyle(color: Colors.white70, fontSize: 11.5),
-                      backgroundColor: const Color(0xFF2C2C2C),
+                      backgroundColor: KidColors.cardElevated,
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                       onPressed: () {
@@ -381,7 +382,7 @@ class _ParentYouTubeSearchScreenState extends State<ParentYouTubeSearchScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
-          color: isSelected ? Colors.redAccent.withValues(alpha: 0.2) : const Color(0xFF222222),
+          color: isSelected ? Colors.redAccent.withValues(alpha: 0.2) : KidColors.cardDark,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
             color: isSelected ? Colors.redAccent : Colors.white12,
@@ -446,7 +447,7 @@ class _ParentYouTubeSearchScreenState extends State<ParentYouTubeSearchScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(
-              color: const Color(0xFF242424),
+              color: KidColors.cardElevated,
               borderRadius: BorderRadius.circular(8),
               border: Border.all(color: Colors.white12),
             ),
@@ -455,7 +456,7 @@ class _ParentYouTubeSearchScreenState extends State<ParentYouTubeSearchScreen> {
                 value: provider.categories.any((c) => c.id == _targetCategory)
                     ? _targetCategory
                     : (provider.categories.isNotEmpty ? provider.categories.first.id : 'cartoons'),
-                dropdownColor: const Color(0xFF242424),
+                dropdownColor: KidColors.cardElevated,
                 style: const TextStyle(color: Colors.white, fontSize: 12.5),
                 isDense: true,
                 icon: const Icon(Icons.arrow_drop_down_rounded, color: Colors.white70),
@@ -561,7 +562,7 @@ class _ParentYouTubeSearchScreenState extends State<ParentYouTubeSearchScreen> {
         final isSelected = _selectedVideoIds.contains(video.id);
 
         return Card(
-          color: const Color(0xFF1E1E1E),
+          color: KidColors.cardDark,
           margin: const EdgeInsets.only(bottom: 10),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
@@ -735,7 +736,7 @@ class _ParentYouTubeSearchScreenState extends State<ParentYouTubeSearchScreen> {
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFF1E1E1E),
+        color: KidColors.cardDark,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: isFollowed ? Colors.amber.withValues(alpha: 0.5) : Colors.white12,
@@ -835,16 +836,22 @@ class _ParentYouTubeSearchScreenState extends State<ParentYouTubeSearchScreen> {
               '${_selectedVideoIds.length} Selected',
               style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
             ),
-            const Spacer(),
-            ElevatedButton.icon(
-              onPressed: _addSelectedVideos,
-              icon: const Icon(Icons.playlist_add_check_rounded, size: 20),
-              label: Text('Add ${_selectedVideoIds.length} Videos to $_targetCategory'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.redAccent,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: ElevatedButton.icon(
+                onPressed: _addSelectedVideos,
+                icon: const Icon(Icons.playlist_add_check_rounded, size: 20),
+                label: Text(
+                  'Add ${_selectedVideoIds.length} to $_targetCategory',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.redAccent,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
               ),
             ),
           ],

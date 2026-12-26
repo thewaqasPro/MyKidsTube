@@ -1,9 +1,15 @@
+/**
+ * Fixed-window limiter keyed by bucket + IP. Each endpoint passes its own bucket so a kid
+ * device polling for its pairing status can't exhaust the limit the parent needs to pair it
+ * from the same home network.
+ */
 const ipAttempts = new Map<string, { count: number; resetAt: number }>();
 
 export function checkRateLimit(
   request: Request,
   maxRequests: number = 10,
-  windowMs: number = 60000
+  windowMs: number = 60000,
+  bucket: string = 'default'
 ): { allowed: boolean; remaining: number } {
   const ip =
     request.headers.get('CF-Connecting-IP') ||
@@ -11,6 +17,7 @@ export function checkRateLimit(
     request.headers.get('x-forwarded-for')?.split(',')[0].trim() ||
     'anonymous_client';
 
+  const bucketKey = `${bucket}:${ip}`;
   const now = Date.now();
 
   // Periodic garbage collection for memory hygiene
@@ -22,9 +29,9 @@ export function checkRateLimit(
     }
   }
 
-  const record = ipAttempts.get(ip);
+  const record = ipAttempts.get(bucketKey);
   if (!record || record.resetAt <= now) {
-    ipAttempts.set(ip, { count: 1, resetAt: now + windowMs });
+    ipAttempts.set(bucketKey, { count: 1, resetAt: now + windowMs });
     return { allowed: true, remaining: maxRequests - 1 };
   }
 

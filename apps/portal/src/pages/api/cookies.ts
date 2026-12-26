@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { resolveVpsApiUrl } from '../../lib/constants';
-import { requireParent } from '../../lib/parentAuth';
+import { resolveParentContext } from '../../lib/familyContext';
 import { getCorsHeaders, handleOptions } from '../../lib/cors';
 import { getEnv } from '../../lib/env';
 
@@ -8,8 +8,19 @@ export const OPTIONS: APIRoute = async ({ request }) => {
   return handleOptions(request, ['GET', 'POST', 'OPTIONS']);
 };
 
+/** The media server's YouTube cookies are shared infrastructure, so only the owner workspace may touch them. */
+async function requireOwner(context: any): Promise<Response | null> {
+  const { ctx, errorResponse } = await resolveParentContext(context);
+  if (errorResponse || !ctx) return errorResponse!;
+  if (ctx.familyId === 'default_family') return null;
+  return new Response(JSON.stringify({ error: 'forbidden' }), {
+    status: 403,
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+  });
+}
+
 export const GET: APIRoute = async (context) => {
-  const authErr = await requireParent(context);
+  const authErr = await requireOwner(context);
   if (authErr) return authErr;
 
   const corsHeaders = getCorsHeaders(context.request, { methods: ['GET', 'POST', 'OPTIONS'], isStateChanging: false });
@@ -33,7 +44,7 @@ export const GET: APIRoute = async (context) => {
 };
 
 export const POST: APIRoute = async (context) => {
-  const authErr = await requireParent(context);
+  const authErr = await requireOwner(context);
   if (authErr) return authErr;
 
   const corsHeaders = getCorsHeaders(context.request, { methods: ['GET', 'POST', 'OPTIONS'], isStateChanging: true });

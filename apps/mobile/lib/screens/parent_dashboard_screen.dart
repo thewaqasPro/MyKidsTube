@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 import '../providers/app_provider.dart';
+import '../utils/constants.dart';
 import '../utils/format_utils.dart';
 import 'parent_security_screen.dart';
 import 'parent_server_screen.dart';
@@ -110,13 +111,13 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
             _handleBack();
           },
           child: Scaffold(
-            backgroundColor: const Color(0xFF121212),
+            backgroundColor: KidColors.bgDark,
             appBar: AppBar(
               title: Text(
                 _tabTitles[_currentTabIndex],
                 style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
               ),
-              backgroundColor: const Color(0xFF1A1A1A),
+              backgroundColor: KidColors.cardDark,
               elevation: 0,
               scrolledUnderElevation: 0,
               leading: IconButton(
@@ -131,7 +132,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF262626),
+                          color: KidColors.cardElevated,
                           borderRadius: BorderRadius.circular(16),
                           border: Border.all(color: Colors.white12),
                         ),
@@ -196,7 +197,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                       }),
                     ),
                     child: NavigationBar(
-                      backgroundColor: const Color(0xFF1A1A1A),
+                      backgroundColor: KidColors.cardDark,
                       selectedIndex: _currentTabIndex,
                       onDestinationSelected: _onSelectTab,
                       destinations: const [
@@ -234,9 +235,6 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
   // -------------------------------------------------------------
   Widget _buildOverviewTab(BuildContext context, AppProvider provider) {
     final totalVideos = provider.allVideos.length;
-    final downloadedCount = provider.downloadedVideos.length;
-    final cachedMb = (provider.cachedBytes / (1024 * 1024)).toStringAsFixed(1);
-    final isOnline = provider.isServerOnline;
     final todayTimeStr = _formatWatchTime(provider.todayWatchSeconds);
 
     return SingleChildScrollView(
@@ -309,7 +307,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
 
           // Fresh Video Rotation Card
           Card(
-            color: const Color(0xFF1E1E1E),
+            color: KidColors.cardDark,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
               side: const BorderSide(color: Colors.white12),
@@ -320,20 +318,19 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Row(
-                        children: [
-                          Icon(Icons.autorenew_rounded, color: Colors.cyanAccent, size: 20),
-                          SizedBox(width: 8),
-                          Text(
-                            'Fresh Video Rotation',
-                            style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700),
-                          ),
-                        ],
+                      const Icon(Icons.autorenew_rounded, color: Colors.cyanAccent, size: 20),
+                      const SizedBox(width: 8),
+                      const Expanded(
+                        child: Text(
+                          'Fresh Video Rotation',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700),
+                        ),
                       ),
+                      const SizedBox(width: 8),
                       Text(
-                        '${provider.followedChannels.length} followed channels',
+                        '${provider.followedChannels.length} followed',
                         style: const TextStyle(color: Colors.white54, fontSize: 11),
                       ),
                     ],
@@ -379,7 +376,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                               : const Icon(Icons.refresh_rounded, size: 16),
                           label: const Text('Get Fresh Videos', style: TextStyle(fontSize: 12)),
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF2C2C2C),
+                            backgroundColor: KidColors.cardElevated,
                             foregroundColor: Colors.white,
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                             padding: const EdgeInsets.symmetric(vertical: 10),
@@ -417,7 +414,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
 
           // HERO ACTION: Search YouTube & Channel Videos (Switches to Tab 1)
           Card(
-            color: const Color(0xFF1E1E1E),
+            color: KidColors.cardDark,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
               side: const BorderSide(color: Colors.redAccent, width: 1.5),
@@ -446,12 +443,15 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                         children: [
                           Row(
                             children: [
-                              Text(
-                                'Search YouTube & Channels',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700,
+                              Flexible(
+                                child: Text(
+                                  'Search YouTube & Channels',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
                               ),
                               SizedBox(width: 8),
@@ -533,22 +533,6 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
 
           const SizedBox(height: 10),
 
-          // PIN & Security Settings
-          _buildSettingsCard(
-            title: 'PIN & Security Settings',
-            subtitle: 'Configure parent PIN, protect gate challenge, and locks',
-            icon: Icons.lock_outline_rounded,
-            iconColor: _isUsingDefaultPin ? Colors.amberAccent : Colors.greenAccent,
-            badge: _isUsingDefaultPin ? 'Default 1234' : 'Protected',
-            onTap: () {
-              Navigator.of(context)
-                  .push(MaterialPageRoute(builder: (_) => const ParentSecurityScreen()))
-                  .then((_) => _checkDefaultPin());
-            },
-          ),
-
-          const SizedBox(height: 10),
-
           // Curated Starter Pack
           _buildSettingsCard(
             title: 'Curated Starter Pack',
@@ -561,92 +545,12 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
 
           const SizedBox(height: 20),
 
-          // Autoplay & Viewing Limits Header
-          const Text(
-            'Autoplay & Viewing Limits',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 14.5,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.2,
-            ),
-          ),
-          const SizedBox(height: 10),
-
-          // Autoplay settings card with exact test labels
-          _buildAutoplaySettingsCard(context, provider),
-
-          const SizedBox(height: 20),
-
-          // Intro & Promotion Skipping Header
-          const Text(
-            'Intro & Promotion Skipping',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 14.5,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.2,
-            ),
-          ),
-          const SizedBox(height: 10),
-          _buildIntroSkipSettingsCard(context, provider),
-
-          const SizedBox(height: 20),
-
-          const Text(
-            'Advanced Options (Optional)',
-            style: TextStyle(
-              color: Colors.white54,
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.2,
-            ),
-          ),
-          const SizedBox(height: 10),
-
-          // VPS Server Connection
-          _buildSettingsCard(
-            title: 'VPS Server Connection',
-            subtitle: 'Optional: connect a private self-hosted Nginx or Cloudflare backend',
-            icon: Icons.dns_outlined,
-            iconColor: isOnline ? Colors.greenAccent : Colors.white38,
-            badge: isOnline ? 'Online' : 'Optional',
-            onTap: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const ParentServerScreen()),
-              );
-            },
-          ),
-
-          const SizedBox(height: 10),
-
-          // Device Storage & Media
-          _buildSettingsCard(
-            title: 'Device Storage & Media',
-            subtitle: 'Manage downloaded offline cache ($downloadedCount files) and free up disk space',
-            icon: Icons.folder_special_outlined,
-            iconColor: Colors.tealAccent,
-            badge: '$cachedMb MB',
-            onTap: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const ParentStorageScreen()),
-              );
-            },
-          ),
-
-          const SizedBox(height: 10),
-
-          // App Updates & Version Card
-          _buildAppUpdateCard(context, provider),
-
-          const SizedBox(height: 20),
-
           // Return to Kids Button
           SizedBox(
             width: double.infinity,
             child: ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF222222),
+                backgroundColor: KidColors.cardDark,
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 shape: RoundedRectangleBorder(
@@ -689,7 +593,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
         children: [
           // Hero Today's Watch Time Card
           Card(
-            color: const Color(0xFF1E1E1E),
+            color: KidColors.cardDark,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
               side: const BorderSide(color: Colors.white10),
@@ -749,10 +653,30 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
 
           const SizedBox(height: 20),
 
+          const Text(
+            'Autoplay & Viewing Limits',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 14.5,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.2,
+            ),
+          ),
+          const SizedBox(height: 10),
           _buildAutoplaySettingsCard(context, provider),
 
-          const SizedBox(height: 16),
+          const SizedBox(height: 18),
 
+          const Text(
+            'Intro & Promotion Skipping',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 14.5,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.2,
+            ),
+          ),
+          const SizedBox(height: 10),
           _buildIntroSkipSettingsCard(context, provider),
 
           const SizedBox(height: 16),
@@ -802,11 +726,6 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
 
           const SizedBox(height: 12),
 
-          // Intro & Promotion Skipping Settings Card
-          _buildIntroSkipSettingsCard(context, provider),
-
-          const SizedBox(height: 12),
-
           // Security PIN Settings
           _buildSettingsCard(
             title: 'PIN & Security Settings',
@@ -825,7 +744,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
 
           // Collapsible Advanced & Self-Hosting Section
           Card(
-            color: const Color(0xFF1E1E1E),
+            color: KidColors.cardDark,
             margin: EdgeInsets.zero,
             clipBehavior: Clip.antiAlias,
             shape: RoundedRectangleBorder(
@@ -943,7 +862,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFF1E1E1E),
+        color: KidColors.cardDark,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: Colors.white10),
       ),
@@ -988,7 +907,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
     required VoidCallback onTap,
   }) {
     return Card(
-      color: const Color(0xFF1E1E1E),
+      color: KidColors.cardDark,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
@@ -1034,7 +953,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF2C2C2C),
+                    color: KidColors.cardElevated,
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
@@ -1054,7 +973,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
 
   Widget _buildAutoplaySettingsCard(BuildContext context, AppProvider provider) {
     return Card(
-      color: const Color(0xFF1E1E1E),
+      color: KidColors.cardDark,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
         side: const BorderSide(color: Colors.white10),
@@ -1098,7 +1017,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                 ),
                 DropdownButton<int>(
                   value: provider.autoplaySessionLimitMinutes,
-                  dropdownColor: const Color(0xFF262626),
+                  dropdownColor: KidColors.cardElevated,
                   borderRadius: BorderRadius.circular(10),
                   underline: const SizedBox.shrink(),
                   icon: const Icon(Icons.arrow_drop_down_rounded, color: Colors.white70),
@@ -1128,7 +1047,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
 
   Widget _buildIntroSkipSettingsCard(BuildContext context, AppProvider provider) {
     return Card(
-      color: const Color(0xFF1E1E1E),
+      color: KidColors.cardDark,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
         side: const BorderSide(color: Colors.white10),
@@ -1220,7 +1139,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                 ),
                 DropdownButton<int>(
                   value: provider.skipIntroSeconds,
-                  dropdownColor: const Color(0xFF262626),
+                  dropdownColor: KidColors.cardElevated,
                   borderRadius: BorderRadius.circular(10),
                   underline: const SizedBox.shrink(),
                   icon: const Icon(Icons.arrow_drop_down_rounded, color: Colors.white70),
@@ -1249,7 +1168,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
   Widget _buildMultiProfileSettingsCard(BuildContext context, AppProvider provider) {
     final activeName = provider.activeProfile?.name ?? 'Default';
     return Card(
-      color: const Color(0xFF1E1E1E),
+      color: KidColors.cardDark,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
         side: const BorderSide(color: Colors.white10),
@@ -1284,12 +1203,15 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
             if (provider.multiProfilesEnabled) ...[
               const Divider(color: Colors.white10, height: 14),
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    'Active: $activeName (${provider.availableProfiles.length} profiles)',
-                    style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600),
+                  Expanded(
+                    child: Text(
+                      'Active: $activeName (${provider.availableProfiles.length} profiles)',
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600),
+                    ),
                   ),
+                  const SizedBox(width: 8),
                   TextButton.icon(
                     onPressed: () => KidProfileSwitcherSheet.show(context),
                     icon: const Icon(Icons.switch_account_rounded, size: 16, color: Colors.lightBlueAccent),
@@ -1306,7 +1228,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
 
   Widget _buildPlayerSidebarSettingsCard(BuildContext context, AppProvider provider) {
     return Card(
-      color: const Color(0xFF1E1E1E),
+      color: KidColors.cardDark,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
         side: const BorderSide(color: Colors.white10),
@@ -1358,7 +1280,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
     }
 
     return Card(
-      color: const Color(0xFF1E1E1E),
+      color: KidColors.cardDark,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(color: Colors.amberAccent.withValues(alpha: 0.35)),
@@ -1454,7 +1376,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                   margin: const EdgeInsets.only(top: 6),
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF141414),
+                    color: KidColors.bgDark,
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(color: Colors.white10),
                   ),
@@ -1516,57 +1438,59 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          backgroundColor: const Color(0xFF1E1E1E),
+          backgroundColor: KidColors.cardDark,
           title: const Text('Pair Kid\'s Phone / Tablet', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700)),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text(
-                'Enter the 6-character code shown on your kid\'s phone (e.g. ABC-234).',
-                style: TextStyle(color: Colors.white60, fontSize: 12.5),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: codeController,
-                textCapitalization: TextCapitalization.characters,
-                style: const TextStyle(color: Colors.white, fontSize: 16, letterSpacing: 2),
-                decoration: const InputDecoration(
-                  labelText: 'Pairing Code',
-                  hintText: 'ABC-234',
-                  labelStyle: TextStyle(color: Colors.white54),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Enter the 6-character code shown on your kid\'s phone (e.g. ABC-234).',
+                  style: TextStyle(color: Colors.white60, fontSize: 12.5),
                 ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: nameController,
-                style: const TextStyle(color: Colors.white, fontSize: 14),
-                decoration: const InputDecoration(
-                  labelText: 'Device Name (Optional)',
-                  hintText: 'Maya\'s Tablet',
-                  labelStyle: TextStyle(color: Colors.white54),
-                ),
-              ),
-              if (provider.multiProfilesEnabled && provider.availableProfiles.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                DropdownButtonFormField<String>(
-                  initialValue: selectedProfileId,
-                  dropdownColor: const Color(0xFF262626),
-                  style: const TextStyle(color: Colors.white, fontSize: 13.5),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: codeController,
+                  textCapitalization: TextCapitalization.characters,
+                  style: const TextStyle(color: Colors.white, fontSize: 16, letterSpacing: 2),
                   decoration: const InputDecoration(
-                    labelText: 'Assign Child Profile',
+                    labelText: 'Pairing Code',
+                    hintText: 'ABC-234',
                     labelStyle: TextStyle(color: Colors.white54),
                   ),
-                  items: provider.availableProfiles
-                      .map((p) => DropdownMenuItem(value: p.id, child: Text(p.name)))
-                      .toList(),
-                  onChanged: (v) => setDialogState(() => selectedProfileId = v),
                 ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: nameController,
+                  style: const TextStyle(color: Colors.white, fontSize: 14),
+                  decoration: const InputDecoration(
+                    labelText: 'Device Name (Optional)',
+                    hintText: 'Maya\'s Tablet',
+                    labelStyle: TextStyle(color: Colors.white54),
+                  ),
+                ),
+                if (provider.multiProfilesEnabled && provider.availableProfiles.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String>(
+                    initialValue: selectedProfileId,
+                    dropdownColor: KidColors.cardElevated,
+                    style: const TextStyle(color: Colors.white, fontSize: 13.5),
+                    decoration: const InputDecoration(
+                      labelText: 'Assign Child Profile',
+                      labelStyle: TextStyle(color: Colors.white54),
+                    ),
+                    items: provider.availableProfiles
+                        .map((p) => DropdownMenuItem(value: p.id, child: Text(p.name)))
+                        .toList(),
+                    onChanged: (v) => setDialogState(() => selectedProfileId = v),
+                  ),
+                ],
+                if (errText != null) ...[
+                  const SizedBox(height: 8),
+                  Text(errText!, style: const TextStyle(color: Colors.redAccent, fontSize: 12)),
+                ],
               ],
-              if (errText != null) ...[
-                const SizedBox(height: 8),
-                Text(errText!, style: const TextStyle(color: Colors.redAccent, fontSize: 12)),
-              ],
-            ],
+            ),
           ),
           actions: [
             TextButton(
@@ -1617,7 +1541,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF1E1E1E),
+        backgroundColor: KidColors.cardDark,
         title: const Text('Add Child Profile', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700)),
         content: TextField(
           controller: nameController,
@@ -1706,9 +1630,11 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
             children: [
               Icon(Icons.warning_amber_rounded, color: Colors.orangeAccent, size: 22),
               SizedBox(width: 8),
-              Text(
-                'Mass Removal Blocked (Safety Cap)',
-                style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14),
+              Expanded(
+                child: Text(
+                  'Mass Removal Blocked (Safety Cap)',
+                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14),
+                ),
               ),
             ],
           ),
@@ -1818,7 +1744,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
         return StatefulBuilder(
           builder: (context, setDialogState) {
             return AlertDialog(
-              backgroundColor: const Color(0xFF1E1E1E),
+              backgroundColor: KidColors.cardDark,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
                 side: const BorderSide(color: Colors.white12),
@@ -1827,9 +1753,11 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                 children: [
                   Icon(Icons.auto_awesome_rounded, color: Colors.amberAccent, size: 24),
                   SizedBox(width: 10),
-                  Text(
-                    'Curated Starter Pack',
-                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18, color: Colors.white),
+                  Expanded(
+                    child: Text(
+                      'Curated Starter Pack',
+                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18, color: Colors.white),
+                    ),
                   ),
                 ],
               ),
@@ -1846,7 +1774,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF141414),
+                        color: KidColors.bgDark,
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(color: Colors.white10),
                       ),

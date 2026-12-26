@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/app_update_info.dart';
+import '../utils/constants.dart';
 
 /// Modal dialog presenting app update information to parents with options
 /// to download APK directly or view GitHub release notes.
@@ -73,10 +74,10 @@ class AppUpdateDialog extends StatelessWidget {
 
   Widget _buildUpToDateDialog(BuildContext context) {
     return AlertDialog(
-      backgroundColor: const Color(0xFF1E1E1E),
+      backgroundColor: KidColors.cardDark,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: Colors.white12),
+        side: const BorderSide(color: KidColors.borderDark),
       ),
       icon: Container(
         padding: const EdgeInsets.all(12),
@@ -125,14 +126,14 @@ class AppUpdateDialog extends StatelessWidget {
         info.apkDownloadUrl.isNotEmpty ? info.apkDownloadUrl : info.downloadPageUrl;
 
     return AlertDialog(
-      backgroundColor: const Color(0xFF1E1E1E),
+      backgroundColor: KidColors.cardDark,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: Colors.white12),
+        side: const BorderSide(color: KidColors.borderDark),
       ),
       titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
       contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-      actionsPadding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
+      actionsPadding: const EdgeInsets.fromLTRB(20, 8, 20, 18),
       title: Row(
         children: [
           Container(
@@ -189,9 +190,9 @@ class AppUpdateDialog extends StatelessWidget {
                   width: double.infinity,
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF141414),
+                    color: KidColors.bgDark,
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: Colors.white10),
+                    border: Border.all(color: KidColors.borderDark),
                   ),
                   child: Text(
                     info.releaseNotes,
@@ -208,46 +209,66 @@ class AppUpdateDialog extends StatelessWidget {
         ),
       ),
       actions: [
-        Row(
-          children: [
-            if (info.downloadPageUrl.isNotEmpty) ...[
-              TextButton.icon(
-                style: TextButton.styleFrom(
-                  foregroundColor: Colors.white54,
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        SizedBox(
+          width: double.infinity,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.amberAccent,
+                  foregroundColor: Colors.black,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
                 ),
-                onPressed: () => _launchUrlString(context, info.downloadPageUrl),
-                icon: const Icon(Icons.open_in_new_rounded, size: 14),
-                label: const Text('View on GitHub', style: TextStyle(fontSize: 11.5)),
+                onPressed: () {
+                  _launchUrlString(context, downloadTargetUrl);
+                },
+                icon: const Icon(Icons.download_rounded, size: 18),
+                label: const Text(
+                  'Download & Install Update',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Row(
+                mainAxisAlignment: info.downloadPageUrl.isNotEmpty
+                    ? MainAxisAlignment.spaceBetween
+                    : MainAxisAlignment.end,
+                children: [
+                  if (info.downloadPageUrl.isNotEmpty)
+                    Flexible(
+                      child: TextButton.icon(
+                        style: TextButton.styleFrom(
+                          foregroundColor: Colors.white60,
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                        ),
+                        onPressed: () => _launchUrlString(context, info.downloadPageUrl),
+                        icon: const Icon(Icons.open_in_new_rounded, size: 14),
+                        label: const Text(
+                          'View on GitHub',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12),
+                        ),
+                      ),
+                    ),
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      foregroundColor: Colors.white60,
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    ),
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const Text('Later', style: TextStyle(fontSize: 12.5)),
+                  ),
+                ],
               ),
             ],
-            const Spacer(),
-            TextButton(
-              style: TextButton.styleFrom(
-                foregroundColor: Colors.white54,
-              ),
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Later'),
-            ),
-            const SizedBox(width: 6),
-            ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.amberAccent,
-                foregroundColor: Colors.black,
-                elevation: 0,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              ),
-              onPressed: () {
-                _launchUrlString(context, downloadTargetUrl);
-              },
-              icon: const Icon(Icons.download_rounded, size: 18),
-              label: const Text(
-                'Download & Install Update',
-                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
-              ),
-            ),
-          ],
+          ),
         ),
       ],
     );

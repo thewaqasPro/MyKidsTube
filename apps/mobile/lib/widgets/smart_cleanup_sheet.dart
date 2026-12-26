@@ -60,7 +60,7 @@ class _SmartCleanupSheetState extends State<SmartCleanupSheet> {
               Text('Cleaned up $count stale videos from library.'),
             ],
           ),
-          backgroundColor: const Color(0xFF1E1E1E),
+          backgroundColor: KidColors.cardDark,
           behavior: SnackBarBehavior.floating,
         ),
       );

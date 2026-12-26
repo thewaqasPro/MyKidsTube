@@ -12,7 +12,7 @@ export const GET: APIRoute = async (context) => {
   const corsHeaders = getCorsHeaders(context.request, { methods: ['GET', 'OPTIONS'], isStateChanging: false });
 
   // Rate-limit: 30 status checks/minute per IP
-  const rateLimit = checkRateLimit(context.request, 30, 60000);
+  const rateLimit = checkRateLimit(context.request, 30, 60000, 'device-status');
   if (!rateLimit.allowed) {
     return createRateLimitResponse();
   }
