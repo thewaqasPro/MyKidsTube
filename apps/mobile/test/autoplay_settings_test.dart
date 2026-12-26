@@ -192,19 +192,16 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      // Switch to Screen Time tab where Autoplay & Viewing Limits live
       await tester.tap(find.text('Screen Time'));
       await tester.pumpAndSettle();
+      expect(find.text('Daily limit'), findsOneWidget);
+      expect(find.text('Videos stop when the time is used up'), findsOneWidget);
 
-      // Verify section heading and plain labels
-      expect(find.text('Autoplay & Viewing Limits'), findsOneWidget);
-      expect(find.text('Autoplay Next Video'), findsOneWidget);
-      expect(find.text('Daily Watch Limit'), findsOneWidget);
-      expect(find.text('Automatically play the next video when playback ends'), findsOneWidget);
-      expect(find.text('Videos stop when the daily limit is used up'), findsOneWidget);
+      await tester.tap(find.text('Settings'));
+      await tester.pumpAndSettle();
 
       // Toggle switch to off
-      final switchFinder = find.widgetWithText(SwitchListTile, 'Autoplay Next Video');
+      final switchFinder = find.widgetWithText(SwitchListTile, 'Autoplay');
       expect(switchFinder, findsOneWidget);
       await tester.tap(switchFinder);
       await tester.pumpAndSettle();

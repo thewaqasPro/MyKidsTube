@@ -66,6 +66,11 @@ class KidTheme {
             letterSpacing: -0.3,
           ),
         ),
+        switchTheme: SwitchThemeData(
+          trackOutlineColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.selected) ? Colors.transparent : Colors.white24,
+          ),
+        ),
         cardTheme: CardThemeData(
           color: KidColors.cardDark,
           elevation: 0,

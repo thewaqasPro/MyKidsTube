@@ -2,6 +2,7 @@ import React from 'react';
 import { Trash2 } from 'lucide-react';
 import type { ChildProfile } from '@/types/video';
 import { BedtimeFields } from './BedtimeFields';
+import { buttonClass, fieldClass } from './ui';
 
 export const LIMIT_OPTIONS = [0, 15, 30, 45, 60, 90, 120, 180];
 
@@ -12,23 +13,21 @@ interface ChildRulesRowProps {
   onDelete?: () => void;
 }
 
-const selectClass = 'bg-surface border border-border rounded-xl px-2.5 py-2 text-xs text-white font-semibold';
-
 export const ChildRulesRow: React.FC<ChildRulesRowProps> = ({ profile, disabled, onSave, onDelete }) => {
   const limit = profile.daily_limit_minutes ?? null;
   const bedtime = profile.bedtime_start === 'off' ? 'off' : profile.bedtime_start ? 'custom' : 'family';
   const limits = limit !== null && !LIMIT_OPTIONS.includes(limit) ? [...LIMIT_OPTIONS, limit] : LIMIT_OPTIONS;
 
   return (
-    <div className="p-3.5 rounded-xl bg-canvas-deep border border-border flex flex-wrap items-center gap-3">
-      <span className="text-sm text-white font-bold min-w-24">{profile.name}</span>
+    <div className="px-4 py-3.5 flex flex-wrap items-center gap-2">
+      <span className="text-[14px] text-white font-medium min-w-24">{profile.name}</span>
 
       <select
         aria-label={`Daily limit for ${profile.name}`}
         value={limit ?? 'family'}
         disabled={disabled}
         onChange={(e) => onSave({ daily_limit_minutes: e.target.value === 'family' ? null : Number(e.target.value) })}
-        className={selectClass}
+        className={fieldClass}
       >
         <option value="family">Family daily limit</option>
         {limits.map((m) => (
@@ -49,7 +48,7 @@ export const ChildRulesRow: React.FC<ChildRulesRowProps> = ({ profile, disabled,
               : { bedtime_start: e.target.value === 'off' ? 'off' : null, bedtime_end: null }
           )
         }
-        className={selectClass}
+        className={fieldClass}
       >
         <option value="family">Family bedtime</option>
         <option value="off">No bedtime</option>
@@ -68,9 +67,7 @@ export const ChildRulesRow: React.FC<ChildRulesRowProps> = ({ profile, disabled,
         type="button"
         disabled={disabled}
         onClick={() => onSave({ remote_paused: !profile.remote_paused })}
-        className={`px-3 py-2 rounded-xl text-xs font-bold cursor-pointer text-white ${
-          profile.remote_paused ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-red-600/80 hover:bg-red-600'
-        }`}
+        className={`${buttonClass} ${profile.remote_paused ? 'text-sun!' : ''}`}
       >
         {profile.remote_paused ? 'Resume' : 'Pause'}
       </button>

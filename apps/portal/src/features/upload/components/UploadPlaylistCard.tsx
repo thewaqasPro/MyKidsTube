@@ -58,7 +58,7 @@ export const UploadPlaylistCard: React.FC<UploadPlaylistCardProps> = ({
     <div className="mt-5 space-y-5">
       <div>
         <label className="block text-[13px] font-medium text-text-primary mb-1.5">
-          YouTube Playlist or Radio/Mix URL
+          YouTube playlist link
         </label>
         <div className="flex flex-col sm:flex-row gap-2.5">
           <input
@@ -77,12 +77,12 @@ export const UploadPlaylistCard: React.FC<UploadPlaylistCardProps> = ({
             {isExtracting ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin text-sky" />
-                <span>Inspecting Playlist...</span>
+                <span>Loading…</span>
               </>
             ) : (
               <>
                 <Sparkles className="w-4 h-4 text-sun" />
-                <span>Inspect Playlist</span>
+                <span>Show videos</span>
               </>
             )}
           </button>
@@ -96,7 +96,7 @@ export const UploadPlaylistCard: React.FC<UploadPlaylistCardProps> = ({
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
         <div>
           <label className="block text-[13px] font-medium text-text-primary mb-1.5">
-            Assign to Category
+            Category
           </label>
           <select
             value={categoryId}
@@ -113,7 +113,7 @@ export const UploadPlaylistCard: React.FC<UploadPlaylistCardProps> = ({
 
         <div>
           <label className="block text-[13px] font-medium text-text-primary mb-1.5">
-            Assign to Child Profiles
+            Kids
           </label>
           <div className="flex flex-wrap gap-2 pt-1">
             {profiles.map((p) => {
@@ -155,7 +155,7 @@ export const UploadPlaylistCard: React.FC<UploadPlaylistCardProps> = ({
             className="px-3.5 py-1.5 bg-mint hover:bg-mint-hover text-white text-[12px] font-semibold rounded-lg transition-colors inline-flex items-center gap-1.5"
           >
             <Film className="w-3.5 h-3.5" />
-            <span>View in Studio</span>
+            <span>Open library</span>
           </a>
         </div>
       )}
@@ -166,7 +166,7 @@ export const UploadPlaylistCard: React.FC<UploadPlaylistCardProps> = ({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-border gap-2">
             <div>
               <span className="text-[11px] font-bold text-text-secondary uppercase tracking-wider block">
-                Playlist Discovered
+                Playlist found
               </span>
               <h3 className="text-[15px] font-bold text-text-primary line-clamp-1">
                 {extractedPlaylist.playlist_title}
@@ -244,12 +244,12 @@ export const UploadPlaylistCard: React.FC<UploadPlaylistCardProps> = ({
             type="button"
             disabled={isImportingPlaylist || selectedIds.size === 0}
             onClick={handleImportSelected}
-            className="w-full h-12 bg-gradient-to-r from-coral to-coral-hover disabled:opacity-50 text-white font-display font-black text-sm rounded-2xl shadow-lg shadow-coral/20 transition-all cursor-pointer flex items-center justify-center gap-2 active:scale-95 border border-white/10"
+            className="w-full h-12 bg-coral hover:bg-coral-hover disabled:opacity-50 text-white font-semibold text-sm rounded-2xl transition-all cursor-pointer flex items-center justify-center gap-2 active:scale-95 border border-white/10"
           >
             {isImportingPlaylist ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Importing {selectedIds.size} Videos & Caching Thumbnails...</span>
+                <span>Adding {selectedIds.size} videos…</span>
               </>
             ) : (
               <>

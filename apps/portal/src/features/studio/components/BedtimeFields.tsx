@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { fieldClass } from './ui';
 
 interface BedtimeFieldsProps {
   start: string | null;
@@ -23,7 +24,7 @@ export const BedtimeFields: React.FC<BedtimeFieldsProps> = ({ start, end, disabl
       disabled={disabled}
       onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
       onBlur={commit}
-      className="bg-surface border border-border rounded-xl px-2.5 py-2 text-xs text-white font-semibold"
+      className={fieldClass}
     />
   );
   return (

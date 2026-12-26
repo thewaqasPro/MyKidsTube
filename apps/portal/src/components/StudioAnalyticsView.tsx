@@ -57,24 +57,14 @@ export const StudioAnalyticsView: React.FC<StudioAnalyticsViewProps> = ({ initia
   return (
     <div className="space-y-6">
       {/* Header and Filter Toolbar */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-6 bg-surface border-2 border-border rounded-[32px] shadow-xl">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-xl sm:text-2xl font-display font-black text-white tracking-wide">Kid Viewing & Retention Intelligence</h1>
-            <span className="px-3 py-1 text-xs font-black bg-coral/15 text-coral rounded-full border border-coral/30">
-              PER-DEVICE & PER-USER
-            </span>
-          </div>
-          <p className="text-xs text-text-secondary mt-1 font-medium">
-            Track which videos each child loves versus what they skip quickly within 10 seconds.
-          </p>
-        </div>
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <h1 className="text-[22px] font-bold text-white tracking-tight">Watch history</h1>
 
         {/* Filter Bar Controls */}
         <div className="flex flex-wrap items-center gap-2.5">
           {/* Device Selector */}
-          <div className="flex items-center gap-1.5 px-3.5 py-2 bg-canvas-deep border-2 border-border rounded-2xl text-xs font-bold">
-            <Tv className="w-3.5 h-3.5 text-sky" />
+          <div className="flex items-center gap-1.5 px-3 h-9 bg-surface border border-border rounded-lg text-[13px]">
+            <Tv className="w-3.5 h-3.5 text-text-secondary" />
             <select
               value={selectedDevice}
               onChange={(e) => setSelectedDevice(e.target.value)}
@@ -90,8 +80,8 @@ export const StudioAnalyticsView: React.FC<StudioAnalyticsViewProps> = ({ initia
           </div>
 
           {/* Kid Profile Selector */}
-          <div className="flex items-center gap-1.5 px-3.5 py-2 bg-canvas-deep border-2 border-border rounded-2xl text-xs font-bold">
-            <Users className="w-3.5 h-3.5 text-mint" />
+          <div className="flex items-center gap-1.5 px-3 h-9 bg-surface border border-border rounded-lg text-[13px]">
+            <Users className="w-3.5 h-3.5 text-text-secondary" />
             <select
               value={selectedProfile}
               onChange={(e) => setSelectedProfile(e.target.value)}
@@ -100,15 +90,15 @@ export const StudioAnalyticsView: React.FC<StudioAnalyticsViewProps> = ({ initia
               <option value="all" className="bg-surface text-white">All Kids</option>
               {profiles.map((p: any) => (
                 <option key={p.id} value={p.id} className="bg-surface text-white">
-                  {p.name} ({p.age_bracket || 'kid'})
+                  {p.name}
                 </option>
               ))}
             </select>
           </div>
 
           {/* Time Range Selector */}
-          <div className="flex items-center gap-1.5 px-3.5 py-2 bg-canvas-deep border-2 border-border rounded-2xl text-xs font-bold">
-            <Calendar className="w-3.5 h-3.5 text-violet" />
+          <div className="flex items-center gap-1.5 px-3 h-9 bg-surface border border-border rounded-lg text-[13px]">
+            <Calendar className="w-3.5 h-3.5 text-text-secondary" />
             <select
               value={selectedRange}
               onChange={(e) => setSelectedRange(e.target.value)}
@@ -124,8 +114,8 @@ export const StudioAnalyticsView: React.FC<StudioAnalyticsViewProps> = ({ initia
           <button
             onClick={fetchAnalytics}
             disabled={loading}
-            className="p-2.5 bg-canvas-deep hover:bg-surface-hover border-2 border-border text-text-secondary hover:text-white rounded-2xl transition-all cursor-pointer"
-            title="Refresh Analytics"
+            className="p-2.5 bg-surface hover:bg-surface-hover border border-border text-text-secondary hover:text-white rounded-lg transition-colors cursor-pointer"
+            title="Refresh"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
@@ -135,7 +125,7 @@ export const StudioAnalyticsView: React.FC<StudioAnalyticsViewProps> = ({ initia
       {loading && !data ? (
         <div className="p-16 text-center text-text-secondary flex flex-col items-center justify-center gap-3">
           <RefreshCw className="w-6 h-6 animate-spin text-sky" />
-          <span className="font-bold text-xs">Crunching viewing metrics...</span>
+          <span className="font-bold text-xs">Loading…</span>
         </div>
       ) : error ? (
         <div className="p-6 bg-red-950/20 border border-red-800/40 rounded-2xl text-red-400">

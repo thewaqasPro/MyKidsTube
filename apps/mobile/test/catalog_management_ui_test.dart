@@ -58,8 +58,8 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('Smart Catalog Cleanup'), findsOneWidget);
-      expect(find.textContaining('No cleanup needed'), findsOneWidget);
+      expect(find.text('Clean up videos'), findsOneWidget);
+      expect(find.textContaining('Nothing to clean up'), findsOneWidget);
     });
 
     testWidgets('SmartCleanupSheet lists stale videos and allows deletion', (tester) async {
@@ -102,11 +102,11 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Boring Skipped Video'), findsOneWidget);
-      expect(find.textContaining('Clean Up Selected (1)'), findsOneWidget);
+      expect(find.textContaining('Remove 1 video'), findsOneWidget);
 
       // Tap cleanup button
       await tester.runAsync(() async {
-        await tester.tap(find.textContaining('Clean Up Selected'));
+        await tester.tap(find.textContaining('Remove 1 video'));
         await Future.delayed(const Duration(milliseconds: 150));
       });
       await tester.pump();

@@ -42,23 +42,23 @@ export const SecurityPasskeysCard: React.FC<SecurityPasskeysCardProps> = ({
     <div className="p-6 bg-surface border border-border rounded-2xl space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-xl bg-sky/10 text-sky border border-sky/20">
-            <Fingerprint className="w-6 h-6" />
+          <div className="text-text-secondary">
+            <Fingerprint className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="text-[16px] font-bold text-white">Biometric Passkeys (FaceID / TouchID / Windows Hello)</h3>
+            <h3 className="text-[14px] font-semibold text-white">Face ID and fingerprint</h3>
             <p className="text-[12px] text-text-muted">
-              Sign in instantly with a touch or glance using FIDO2 WebAuthn encryption. No passwords to remember.
+              Sign in with your face or finger instead of a password.
             </p>
           </div>
         </div>
         <div className="flex items-center gap-2">
           <button
             onClick={onToggleAddingPasskeyOpen}
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-coral hover:bg-coral-hover text-[12px] font-semibold text-white rounded-xl shadow-md shadow-coral/20 transition-all cursor-pointer"
+            className="flex items-center gap-1.5 px-3.5 py-2 bg-coral hover:bg-coral-hover text-[12px] font-semibold text-white rounded-xl transition-all cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
-            Register New Passkey
+            Add
           </button>
           <button
             onClick={onRefreshPasskeys}
@@ -75,7 +75,7 @@ export const SecurityPasskeysCard: React.FC<SecurityPasskeysCardProps> = ({
       {isAddingPasskeyOpen && (
         <form onSubmit={onRegisterPasskey} className="p-4 bg-canvas-deep border border-sky/30 rounded-xl space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[12px] font-semibold text-white">Device or Key Name:</span>
+            <span className="text-[12px] font-semibold text-white">Name</span>
             <button
               type="button"
               onClick={onToggleAddingPasskeyOpen}
@@ -101,18 +101,18 @@ export const SecurityPasskeysCard: React.FC<SecurityPasskeysCardProps> = ({
               {registeringPasskey ? (
                 <>
                   <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                  Authorizing Sensor...
+                  Waiting…
                 </>
               ) : (
                 <>
                   <Fingerprint className="w-3.5 h-3.5" />
-                  Enroll Biometrics
+                  Continue
                 </>
               )}
             </button>
           </div>
           <p className="text-[11px] text-text-muted">
-            Your browser will prompt your system authenticator (TouchID, FaceID, or security key).
+            Your browser will ask for your face, finger or security key.
           </p>
         </form>
       )}
@@ -144,9 +144,9 @@ export const SecurityPasskeysCard: React.FC<SecurityPasskeysCardProps> = ({
         <div className="p-6 text-center text-text-muted text-[12px]">Loading registered passkeys...</div>
       ) : passkeysList.length === 0 ? (
         <div className="p-6 bg-canvas-deep border border-border rounded-xl text-center space-y-1.5">
-          <p className="text-[13px] text-text-primary font-medium">No biometric passkeys registered yet</p>
+          <p className="text-[13px] text-text-primary font-medium">Not set up yet</p>
           <p className="text-[11px] text-text-muted">
-            Click "Register New Passkey" above to activate Touch ID or Face ID for fast 1-tap sign-in on this device.
+            Click "Add" above to activate Touch ID or Face ID for fast 1-tap sign-in on this device.
           </p>
         </div>
       ) : (

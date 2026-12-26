@@ -74,7 +74,7 @@ export const StudioVideosTab: React.FC<StudioVideosTabProps> = ({
             <button
               onClick={() => onStatusFilterChange('all')}
               className={`px-3 py-1.5 rounded-lg font-medium transition-colors cursor-pointer ${
-                statusFilter === 'all' ? 'bg-surface text-text-primary font-bold shadow-sm' : 'text-text-secondary hover:text-text-primary'
+                statusFilter === 'all' ? 'bg-surface text-text-primary font-bold' : 'text-text-secondary hover:text-text-primary'
               }`}
             >
               All
@@ -82,7 +82,7 @@ export const StudioVideosTab: React.FC<StudioVideosTabProps> = ({
             <button
               onClick={() => onStatusFilterChange('ready')}
               className={`px-3 py-1.5 rounded-lg font-medium transition-colors cursor-pointer ${
-                statusFilter === 'ready' ? 'bg-surface text-mint font-bold shadow-sm' : 'text-text-secondary hover:text-text-primary'
+                statusFilter === 'ready' ? 'bg-surface text-mint font-bold' : 'text-text-secondary hover:text-text-primary'
               }`}
             >
               Self-Hosted
@@ -90,7 +90,7 @@ export const StudioVideosTab: React.FC<StudioVideosTabProps> = ({
             <button
               onClick={() => onStatusFilterChange('pending')}
               className={`px-3 py-1.5 rounded-lg font-medium transition-colors cursor-pointer ${
-                statusFilter === 'pending' ? 'bg-surface text-sun font-bold shadow-sm' : 'text-text-secondary hover:text-text-primary'
+                statusFilter === 'pending' ? 'bg-surface text-sun font-bold' : 'text-text-secondary hover:text-text-primary'
               }`}
             >
               Wishlist
@@ -116,7 +116,7 @@ export const StudioVideosTab: React.FC<StudioVideosTabProps> = ({
 
           <a
             href="/upload"
-            className="flex items-center gap-1.5 px-4 py-2 bg-gradient-to-r from-coral to-coral-hover text-white text-xs font-display font-black rounded-full transition-all shrink-0 shadow-md shadow-coral/20 no-underline active:scale-95 border border-white/10"
+            className="flex items-center gap-1.5 px-4 py-2 bg-coral hover:bg-coral-hover text-white text-xs font-semibold rounded-lg transition-colors shrink-0 no-underline active:scale-95 border border-white/10"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Add Video</span>
@@ -126,7 +126,7 @@ export const StudioVideosTab: React.FC<StudioVideosTabProps> = ({
 
       {/* Bulk Selection Bar */}
       {selectedIds.size > 0 && (
-        <div className="flex items-center justify-between p-3.5 bg-gradient-to-r from-coral/20 to-surface border border-coral/30 rounded-2xl shadow-sm animate-fadeIn">
+        <div className="flex items-center justify-between p-3.5 bg-gradient-to-r from-coral/20 to-surface border border-coral/30 rounded-2xl animate-fadeIn">
           <div className="flex items-center gap-3">
             <button
               onClick={onDeselectAll}
@@ -141,7 +141,7 @@ export const StudioVideosTab: React.FC<StudioVideosTabProps> = ({
 
           <button
             onClick={onBulkDelete}
-            className="flex items-center gap-2 px-4 py-1.5 bg-coral hover:bg-coral-hover text-white text-[12px] font-semibold rounded-xl transition-colors cursor-pointer shadow-md shadow-coral/20"
+            className="flex items-center gap-2 px-4 py-1.5 bg-coral hover:bg-coral-hover text-white text-[12px] font-semibold rounded-xl transition-colors cursor-pointer"
           >
             <Trash2 className="w-3.5 h-3.5" />
             <span>Delete Selected ({selectedIds.size})</span>
@@ -150,7 +150,7 @@ export const StudioVideosTab: React.FC<StudioVideosTabProps> = ({
       )}
 
       {/* Catalog Table */}
-      <div className="bg-surface border border-border rounded-2xl overflow-hidden shadow-sm">
+      <div className="bg-surface border border-border rounded-2xl overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-[13px]">
             <thead className="bg-surface-elevated text-text-secondary border-b border-border select-none text-[12px]">

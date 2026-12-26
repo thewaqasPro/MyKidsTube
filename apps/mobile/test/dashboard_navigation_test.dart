@@ -4,8 +4,10 @@ import 'package:provider/provider.dart';
 import 'package:safe_tube/providers/app_provider.dart';
 import 'package:safe_tube/screens/parent_dashboard_screen.dart';
 
+Finder title(String text) => find.descendant(of: find.byType(AppBar), matching: find.text(text));
+
 void main() {
-  testWidgets('ParentDashboardScreen renders streamlined executive stats and management sections', (WidgetTester tester) async {
+  testWidgets('ParentDashboardScreen shows today, videos and settings', (WidgetTester tester) async {
     final provider = AppProvider();
 
     await tester.pumpWidget(
@@ -18,31 +20,25 @@ void main() {
     );
 
     // Verify Title
-    expect(find.text('Parent Command Center'), findsOneWidget);
+    expect(title('Overview'), findsOneWidget);
 
-    // Verify Streamlined Executive Stats
-    expect(find.text('Catalog Size'), findsOneWidget);
-    expect(find.text("Today's Watch"), findsOneWidget);
+    expect(find.text('Watched today'), findsOneWidget);
 
     // Verify Primary Action
-    expect(find.text('Add YouTube Video'), findsOneWidget);
+    expect(find.text('Add by link'), findsOneWidget);
 
     // Verify Management Section Tiles on Overview
-    expect(find.text('Media Library'), findsOneWidget);
-    expect(find.text('Watch Time & Analytics'), findsOneWidget);
-    expect(find.text('Curated Starter Pack'), findsOneWidget);
+    expect(find.text('Library'), findsOneWidget);
+    expect(find.text('Starter pack'), findsOneWidget);
 
     // Verify Return to Kids button
     expect(find.text('Return to Kids'), findsOneWidget);
 
-    // Switch to Settings tab to verify PIN & Advanced Self-Hosting tiles live there
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
-    expect(find.text('PIN & Security Settings'), findsOneWidget);
-    await tester.tap(find.text('Advanced & Self-Hosting'));
-    await tester.pumpAndSettle();
-    expect(find.text('Server & Pairing'), findsOneWidget);
-    expect(find.text('Device Storage & Media'), findsOneWidget);
+    expect(find.text('Parent PIN'), findsOneWidget);
+    expect(find.text('Pairing and server'), findsOneWidget);
+    expect(find.text('Downloads and storage'), findsOneWidget);
   });
 
   testWidgets('Back button navigates back to previous tab and only exits on Overview with empty history', (WidgetTester tester) async {
@@ -72,25 +68,25 @@ void main() {
     await tester.tap(find.text('Open Dashboard'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Parent Command Center'), findsOneWidget);
+    expect(title('Overview'), findsOneWidget);
 
-    // Switch to Tab 1 (Search YouTube) via Hero Action Card
-    await tester.tap(find.text('Search YouTube & Channels'));
+    // Switch to Tab 1 (Search YouTube) via bottom navigation bar
+    await tester.tap(find.text('Add Videos'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Search & Add YouTube Videos'), findsOneWidget);
+    expect(title('Add Videos'), findsOneWidget);
 
     // Switch to Tab 2 (Screen Time) via bottom navigation bar
     await tester.tap(find.text('Screen Time'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Screen Time & Limits'), findsOneWidget);
+    expect(title('Screen Time'), findsOneWidget);
 
     // Switch to Tab 3 (Settings) via bottom navigation bar
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Parent Settings'), findsOneWidget);
+    expect(title('Settings'), findsOneWidget);
 
     // Find back button in AppBar
     final backButton = find.byIcon(Icons.arrow_back_ios_new_rounded);
@@ -98,19 +94,19 @@ void main() {
     // 1st Back: Should go from Settings (3) -> Screen Time (2)
     await tester.tap(backButton);
     await tester.pumpAndSettle();
-    expect(find.text('Screen Time & Limits'), findsOneWidget);
+    expect(title('Screen Time'), findsOneWidget);
     expect(didExit, isFalse);
 
     // 2nd Back: Should go from Screen Time (2) -> Search YouTube (1)
     await tester.tap(backButton);
     await tester.pumpAndSettle();
-    expect(find.text('Search & Add YouTube Videos'), findsOneWidget);
+    expect(title('Add Videos'), findsOneWidget);
     expect(didExit, isFalse);
 
     // 3rd Back: Should go from Search YouTube (1) -> Overview (0)
     await tester.tap(backButton);
     await tester.pumpAndSettle();
-    expect(find.text('Parent Command Center'), findsOneWidget);
+    expect(title('Overview'), findsOneWidget);
     expect(didExit, isFalse);
 
     // 4th Back: Now on Overview with empty history, should pop out to previous route (Home)

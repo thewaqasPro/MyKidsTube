@@ -5,9 +5,8 @@ import '../services/change_queue.dart';
 import '../utils/app_feedback.dart';
 import '../utils/constants.dart';
 import 'child_avatar.dart';
+import 'dashboard_ui.dart';
 
-const _titleStyle = TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600);
-const _hintStyle = TextStyle(color: Colors.white54, fontSize: 12);
 
 String limitLabel(int minutes) => minutes <= 0 ? 'Unlimited' : '$minutes min';
 
@@ -90,18 +89,16 @@ class BedtimeTile extends StatelessWidget {
       if (times != null) await provider.setBedtime(times.$1, times.$2);
     }
 
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      title: const Text('Bedtime', style: _titleStyle),
-      subtitle: Text(
-        isOn
-            ? '${bedtimeLabel(context, provider.bedtimeStart, provider.bedtimeEnd)} (tap to change)'
-            : 'No videos during the night',
-        style: _hintStyle,
-      ),
+    return DashRow(
+      icon: Icons.bedtime_outlined,
+      title: 'Bedtime',
+      subtitle: isOn ? bedtimeLabel(context, provider.bedtimeStart, provider.bedtimeEnd) : 'No videos during the night',
       onTap: pick,
       trailing: Switch(
-        activeThumbColor: Colors.redAccent,
+        activeThumbColor: Colors.white,
+        activeTrackColor: dashAccent,
+        inactiveThumbColor: KidColors.textMuted,
+        inactiveTrackColor: Colors.transparent,
         value: isOn,
         onChanged: (on) => on ? pick() : provider.setBedtime(null, null),
       ),
@@ -120,10 +117,10 @@ class SyncStatusRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = provider.isParentSessionExpired ? SyncState.signInNeeded : provider.changeSyncState;
     final (icon, color, text, onTap) = switch (state) {
-      SyncState.saved => (Icons.cloud_done_rounded, Colors.greenAccent, 'All changes saved', null),
+      SyncState.saved => (Icons.cloud_done_outlined, KidColors.textMuted, 'All changes saved', null),
       SyncState.waiting => (
           Icons.cloud_upload_rounded,
-          Colors.amberAccent,
+          KidColors.sun,
           'Waiting for connection. Changes are sent automatically.',
           provider.retryFailedChanges,
         ),
@@ -143,11 +140,11 @@ class SyncStatusRow extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
         child: Row(
           children: [
             Icon(icon, color: color, size: 16),
-            const SizedBox(width: 8),
+            const SizedBox(width: 18),
             Expanded(child: Text(text, style: TextStyle(color: color, fontSize: 12))),
           ],
         ),
@@ -188,15 +185,14 @@ class ChildRuleTile extends StatelessWidget {
             ? 'no bedtime'
             : 'bedtime ${bedtimeLabel(context, child.bedtimeStart, child.bedtimeEnd)}';
     return ListTile(
-      contentPadding: EdgeInsets.zero,
-      dense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       leading: ChildAvatar(avatarIcon: child.avatarIcon, radius: 15),
-      title: Text(child.name, style: _titleStyle),
+      title: Text(child.name, style: dashTitleStyle),
       subtitle: Text(
         child.isPaused ? 'Paused' : '${limit == null ? 'Family limit' : limitLabel(limit)}, $bedtime',
-        style: TextStyle(color: child.isPaused ? Colors.amberAccent : Colors.white54, fontSize: 11.5),
+        style: TextStyle(color: child.isPaused ? KidColors.sun : Colors.white54, fontSize: 12.5),
       ),
-      trailing: const Icon(Icons.tune_rounded, color: Colors.white54, size: 18),
+      trailing: const Icon(Icons.chevron_right_rounded, color: KidColors.textTertiary, size: 22),
       onTap: () => showModalBottomSheet<void>(
         context: context,
         backgroundColor: KidColors.cardDark,
@@ -237,15 +233,16 @@ class _ChildRulesSheet extends StatelessWidget {
                 const SizedBox(height: 8),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  activeThumbColor: Colors.redAccent,
-                  title: Text('Pause ${child.name}', style: _titleStyle),
-                  subtitle: const Text('Stops videos on this child\'s devices', style: _hintStyle),
+                  activeThumbColor: Colors.white,
+                  activeTrackColor: KidColors.sun,
+                  title: Text('Pause ${child.name}', style: dashTitleStyle),
+                  subtitle: const Text('Stops videos on this child\'s devices', style: dashHintStyle),
                   value: child.isPaused,
                   onChanged: (v) => set({'remote_paused': v}),
                 ),
                 Row(
                   children: [
-                    const Expanded(child: Text('Daily limit', style: _titleStyle)),
+                    const Expanded(child: Text('Daily limit', style: dashTitleStyle)),
                     DailyLimitDropdown(
                       value: child.dailyLimitMinutes,
                       familyMinutes: provider.dailyLimitMinutes,
@@ -255,7 +252,7 @@ class _ChildRulesSheet extends StatelessWidget {
                 ),
                 Row(
                   children: [
-                    const Expanded(child: Text('Bedtime', style: _titleStyle)),
+                    const Expanded(child: Text('Bedtime', style: dashTitleStyle)),
                     DropdownButton<String>(
                       value: bedtimeMode,
                       dropdownColor: KidColors.cardElevated,
@@ -322,7 +319,7 @@ Future<bool> confirmAction(
   return confirmed ?? false;
 }
 
-/// Password, PIN reset and account deletion for a signed-in parent.
+/// PIN reset, password, sign-out and account deletion for a signed-in parent.
 class AccountActions extends StatelessWidget {
   final AppProvider provider;
 
@@ -346,32 +343,32 @@ class AccountActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget tile(IconData icon, String title, VoidCallback onTap, {Color color = Colors.white70}) => ListTile(
-          dense: true,
-          contentPadding: EdgeInsets.zero,
-          leading: Icon(icon, color: color, size: 20),
-          title: Text(title, style: TextStyle(color: color, fontSize: 13)),
-          onTap: onTap,
+    void askPassword({required bool isDeletion}) => showDialog<void>(
+          context: context,
+          builder: (_) => _PasswordDialog(provider: provider, isDeletion: isDeletion),
         );
+    const divider = Divider(color: KidColors.borderDark, height: 1, indent: 16, endIndent: 16);
     return Column(
       children: [
-        tile(Icons.lock_reset_rounded, 'Reset PIN on kid devices', () => _resetPins(context)),
-        tile(
-          Icons.password_rounded,
-          'Change account password',
-          () => showDialog<void>(
-            context: context,
-            builder: (_) => _PasswordDialog(provider: provider, isDeletion: false),
-          ),
+        DashRow(
+          icon: Icons.lock_reset_rounded,
+          title: 'Reset PIN on kid devices',
+          onTap: () => _resetPins(context),
         ),
-        tile(
-          Icons.delete_forever_rounded,
-          'Delete account',
-          () => showDialog<void>(
-            context: context,
-            builder: (_) => _PasswordDialog(provider: provider, isDeletion: true),
-          ),
+        divider,
+        DashRow(
+          icon: Icons.password_rounded,
+          title: 'Change password',
+          onTap: () => askPassword(isDeletion: false),
+        ),
+        divider,
+        DashRow(icon: Icons.logout_rounded, title: 'Sign out', onTap: provider.signOutParentAccount),
+        divider,
+        DashRow(
+          icon: Icons.delete_outline_rounded,
+          title: 'Delete account',
           color: Colors.redAccent,
+          onTap: () => askPassword(isDeletion: true),
         ),
       ],
     );

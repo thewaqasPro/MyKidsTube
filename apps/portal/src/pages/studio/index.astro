@@ -21,10 +21,10 @@ const data = await getDbData(Astro, undefined, familyId);
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Parent Studio • MyKidsTube Command Center</title>
+    <title>Parents • MyKidsTube</title>
     <meta
       name="description"
-      content="Parental administration dashboard for MyKidsTube. Monitor watch time and manage child catalogs."
+      content="Manage your kids' videos, screen time and devices."
     />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -34,7 +34,7 @@ const data = await getDbData(Astro, undefined, familyId);
       rel="stylesheet"
     />
   </head>
-  <body class="bg-canvas text-text-primary antialiased font-sans">
+  <body class="studio bg-canvas text-text-primary antialiased font-sans">
     <StudioDashboard
       client:load
       initialVideos={data.videos}

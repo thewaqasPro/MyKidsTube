@@ -24,16 +24,16 @@ export const AnalyticsRetentionFunnel: React.FC<AnalyticsRetentionFunnelProps> =
   categoryShares = [],
 }) => {
   return (
-    <div className="p-6 bg-surface border border-border rounded-2xl shadow-sm flex flex-col justify-between">
+    <div className="p-6 bg-surface border border-border rounded-2xl flex flex-col justify-between">
       <div>
         <div className="flex items-center gap-2">
           <TrendingUp className="w-4 h-4 text-mint" />
-          <h2 className="text-[15px] font-bold text-text-primary uppercase tracking-wider">
-            Attention Funnel
+          <h2 className="text-[15px] font-bold text-text-primary">
+            Session length
           </h2>
         </div>
         <p className="text-[12.5px] text-text-secondary mt-1">
-          How long videos hold this child's focus.
+          How long kids stay with one video.
         </p>
       </div>
 
@@ -61,8 +61,8 @@ export const AnalyticsRetentionFunnel: React.FC<AnalyticsRetentionFunnelProps> =
 
       {/* Category Shares Breakdown */}
       <div className="pt-4 border-t border-border">
-        <h3 className="text-[12px] font-semibold text-text-secondary uppercase tracking-wider mb-2">
-          Top Categories
+        <h3 className="text-[12px] font-semibold text-text-secondary mb-2">
+          Time by category
         </h3>
         <div className="space-y-2">
           {categoryShares.slice(0, 3).map((cat, i) => (

@@ -1116,25 +1116,25 @@ class DatabaseService {
 
       final retentionFunnel = [
         {
-          'label': 'Immediate Bounce (< 10s)',
+          'label': 'Under 10 seconds',
           'count': bounceCount,
           'percentage': totalSessions > 0 ? ((bounceCount / totalSessions) * 100).round() : 0,
           'color_hex': 0xFFFF5E62, // Coral
         },
         {
-          'label': 'Short Focus (10s – 60s)',
+          'label': '10 to 60 seconds',
           'count': shortCount,
           'percentage': totalSessions > 0 ? ((shortCount / totalSessions) * 100).round() : 0,
           'color_hex': 0xFFFFB300, // Sun
         },
         {
-          'label': 'High Interest (1m – 5m)',
+          'label': '1 to 5 minutes',
           'count': mediumCount,
           'percentage': totalSessions > 0 ? ((mediumCount / totalSessions) * 100).round() : 0,
           'color_hex': 0xFF38BDF8, // Sky
         },
         {
-          'label': 'Deep Engagement (5m+)',
+          'label': 'Over 5 minutes',
           'count': deepCount,
           'percentage': totalSessions > 0 ? ((deepCount / totalSessions) * 100).round() : 0,
           'color_hex': 0xFF10B981, // Mint

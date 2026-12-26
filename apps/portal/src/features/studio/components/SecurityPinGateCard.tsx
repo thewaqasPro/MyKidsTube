@@ -39,11 +39,11 @@ export const SecurityPinGateCard: React.FC<SecurityPinGateCardProps> = ({
     <div className="p-6 bg-surface border border-border rounded-2xl space-y-5">
       <div className="flex items-start justify-between">
         <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-            <KeyRound className="w-6 h-6" />
+          <div className="text-text-secondary">
+            <KeyRound className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="text-[16px] font-bold text-white">Studio PIN</h3>
+            <h3 className="text-[14px] font-semibold text-white">Studio PIN</h3>
             <p className="text-[12px] text-text-muted">
               4 to 6 digits, for opening this Studio without a password. Each phone keeps its own app PIN.
             </p>
@@ -56,7 +56,7 @@ export const SecurityPinGateCard: React.FC<SecurityPinGateCardProps> = ({
               : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
           }`}
         >
-          {pinStatus?.hasCustomPin ? 'Custom PIN Active' : 'Default PIN (1234)'}
+          {pinStatus?.hasCustomPin ? 'Set' : 'Default (1234)'}
         </span>
       </div>
 
@@ -70,7 +70,7 @@ export const SecurityPinGateCard: React.FC<SecurityPinGateCardProps> = ({
       <form onSubmit={onUpdatePin} className="p-4 bg-canvas-deep border border-border rounded-xl space-y-4 max-w-lg">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="block text-[11px] font-semibold text-text-secondary uppercase tracking-wider mb-1.5">
+            <label className="block text-[11px] font-semibold text-text-secondary mb-1.5">
               New PIN (4–6 Digits)
             </label>
             <div className="relative">
@@ -80,12 +80,12 @@ export const SecurityPinGateCard: React.FC<SecurityPinGateCardProps> = ({
                 onChange={(e) => onNewPinChange(e.target.value.replace(/\D/g, '').slice(0, 6))}
                 placeholder="••••"
                 maxLength={6}
-                className="w-full px-3.5 py-2.5 bg-surface border border-border rounded-xl text-white font-mono text-[16px] tracking-widest focus:outline-none focus:border-emerald-500"
+                className="w-full px-3.5 py-2.5 bg-surface border border-border rounded-xl text-white font-mono text-[16px] tracking-widest focus:outline-none focus:border-sky"
               />
             </div>
           </div>
           <div>
-            <label className="block text-[11px] font-semibold text-text-secondary uppercase tracking-wider mb-1.5">
+            <label className="block text-[11px] font-semibold text-text-secondary mb-1.5">
               Confirm New PIN
             </label>
             <div className="relative">
@@ -95,7 +95,7 @@ export const SecurityPinGateCard: React.FC<SecurityPinGateCardProps> = ({
                 onChange={(e) => onConfirmPinChange(e.target.value.replace(/\D/g, '').slice(0, 6))}
                 placeholder="••••"
                 maxLength={6}
-                className="w-full px-3.5 py-2.5 bg-surface border border-border rounded-xl text-white font-mono text-[16px] tracking-widest focus:outline-none focus:border-emerald-500"
+                className="w-full px-3.5 py-2.5 bg-surface border border-border rounded-xl text-white font-mono text-[16px] tracking-widest focus:outline-none focus:border-sky"
               />
             </div>
           </div>
@@ -113,7 +113,7 @@ export const SecurityPinGateCard: React.FC<SecurityPinGateCardProps> = ({
           <button
             type="submit"
             disabled={isUpdatingPin || newPin.length < 4 || newPin !== confirmPin}
-            className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-[12px] font-semibold rounded-xl transition-all cursor-pointer shadow-md shadow-emerald-600/20"
+            className="flex items-center gap-2 px-4 py-2 bg-coral hover:bg-coral-hover disabled:opacity-50 text-white text-[12px] font-semibold rounded-xl transition-all cursor-pointer"
           >
             {isUpdatingPin ? (
               <>
@@ -123,7 +123,7 @@ export const SecurityPinGateCard: React.FC<SecurityPinGateCardProps> = ({
             ) : (
               <>
                 <Check className="w-3.5 h-3.5" />
-                Save New PIN
+                Save PIN
               </>
             )}
           </button>

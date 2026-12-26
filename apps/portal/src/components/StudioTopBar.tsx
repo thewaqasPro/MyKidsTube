@@ -1,5 +1,6 @@
 import React from 'react';
-import { Menu, Search, Plus, Home, Shield, Sparkles } from 'lucide-react';
+import { Menu, Search, Plus } from 'lucide-react';
+import { primaryButtonClass } from '@/features/studio/components/ui';
 
 export interface StudioTopBarProps {
   onToggleSidebar?: () => void;
@@ -7,89 +8,42 @@ export interface StudioTopBarProps {
   onSearchChange?: (q: string) => void;
 }
 
-export const StudioTopBar: React.FC<StudioTopBarProps> = ({
-  onToggleSidebar,
-  searchQuery = '',
-  onSearchChange,
-}) => {
-  return (
-    <header className="sticky top-0 z-50 flex items-center justify-between h-16 px-4 sm:px-6 bg-sidebar border-b-2 border-border select-none shadow-sm">
-      {/* 1. Left: Hamburger & Studio Brand */}
-      <div className="flex items-center gap-2 sm:gap-3">
-        {onToggleSidebar && (
-          <button
-            onClick={onToggleSidebar}
-            aria-label="Toggle studio sidebar"
-            className="p-2 -ml-1 rounded-2xl text-text-secondary hover:text-text-primary hover:bg-surface border border-transparent hover:border-border transition-colors cursor-pointer"
-            title="Toggle Studio Sidebar"
-          >
-            <Menu className="w-5 h-5" />
-          </button>
-        )}
-
-        <a href="/studio" className="flex items-center gap-3 group select-none no-underline">
-          <div className="relative flex items-center justify-center w-9 h-8 rounded-xl bg-gradient-to-tr from-coral to-sun text-white shadow-md shadow-coral/30">
-            <span className="font-display font-black text-xs text-white">WK</span>
-          </div>
-          <div className="flex flex-col">
-            <div className="flex items-center gap-1.5 leading-none">
-              <span className="font-display font-black text-lg tracking-wide text-text-primary">
-                MyKids<span className="text-coral">Tube</span>
-              </span>
-              <span className="text-[11px] font-black px-2 py-0.5 rounded-full bg-sky/15 text-sky border border-sky/30">
-                Parent Hub
-              </span>
-            </div>
-            <span className="text-[10px] text-text-secondary font-semibold tracking-wide">
-              Family Content & Safety Controls
-            </span>
-          </div>
-        </a>
-      </div>
-
-      {/* 2. Center: Search in Studio */}
-      <div className="flex-1 max-w-md mx-4 hidden md:flex items-center justify-center">
-        <div className="relative w-full flex items-center bg-surface border-2 border-border rounded-full focus-within:border-sky transition-colors">
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => onSearchChange && onSearchChange(e.target.value)}
-            placeholder="Search catalog videos, IDs, tags..."
-            className="w-full h-9 pl-4 pr-10 bg-transparent text-xs text-text-primary placeholder-text-muted outline-none font-medium"
-          />
-          <div className="absolute right-3.5 text-text-secondary">
-            <Search className="w-4 h-4" />
-          </div>
-        </div>
-      </div>
-
-      {/* 3. Right: Add Video & Switch to Kids App */}
-      <div className="flex items-center gap-2.5 sm:gap-3">
-        {/* Add Video Button */}
-        <a
-          href="/upload"
-          className="flex items-center gap-1.5 h-9 px-4 bg-gradient-to-r from-coral to-coral-hover text-white text-xs font-display font-black rounded-full transition-all shadow-md shadow-coral/20 no-underline active:scale-95"
-          title="Add new video to wishlist"
+export const StudioTopBar: React.FC<StudioTopBarProps> = ({ onToggleSidebar, searchQuery = '', onSearchChange }) => (
+  <header className="sticky top-0 z-50 flex items-center justify-between gap-4 h-16 px-4 sm:px-6 bg-sidebar border-b border-border">
+    <div className="flex items-center gap-2">
+      {onToggleSidebar && (
+        <button
+          onClick={onToggleSidebar}
+          aria-label="Toggle menu"
+          className="p-2 -ml-2 rounded-lg text-text-secondary hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
         >
-          <Plus className="w-4 h-4" />
-          <span className="hidden sm:inline">Add Video</span>
-        </a>
+          <Menu className="w-5 h-5" />
+        </button>
+      )}
+      <a href="/studio" className="flex items-baseline gap-2 no-underline text-white">
+        <span className="text-[17px] font-bold tracking-tight">MyKidsTube</span>
+        <span className="hidden sm:inline text-[13px] text-text-secondary">Parents</span>
+      </a>
+    </div>
 
-        {/* Exit to Kids App Button */}
-        <a
-          href="/"
-          className="flex items-center gap-1.5 h-9 px-4 bg-surface hover:bg-surface-elevated text-text-secondary hover:text-text-primary text-xs font-bold rounded-full border-2 border-border transition-colors no-underline active:scale-95"
-          title="Return to KidsTube Frontend"
-        >
-          <Home className="w-3.5 h-3.5 text-sky" />
-          <span className="hidden sm:inline">Kids App</span>
-        </a>
-
-        {/* Parent Admin Avatar */}
-        <div className="w-9 h-9 rounded-2xl bg-gradient-to-tr from-sky to-violet flex items-center justify-center text-white text-xs font-black shadow-md shrink-0 border-2 border-white/20">
-          <Shield className="w-4 h-4 text-white" />
-        </div>
+    {onSearchChange && (
+      <div className="relative flex-1 max-w-md hidden md:block">
+        <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-text-muted" />
+        <input
+          type="search"
+          aria-label="Search videos"
+          value={searchQuery}
+          onChange={(e) => onSearchChange(e.target.value)}
+          placeholder="Search videos"
+          className="w-full h-9 pl-9 pr-3 rounded-lg text-[13px] text-white placeholder-text-muted bg-surface border border-border focus:outline-none focus:border-sky"
+        />
       </div>
-    </header>
-  );
-};
+    )}
+
+    <a href="/upload" className={primaryButtonClass}>
+      <Plus className="w-4 h-4" />
+      <span className="sm:hidden">Add</span>
+      <span className="hidden sm:inline">Add videos</span>
+    </a>
+  </header>
+);

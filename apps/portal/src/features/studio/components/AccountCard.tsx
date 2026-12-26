@@ -50,10 +50,10 @@ export const AccountCard: React.FC = () => {
   return (
     <div className="p-6 bg-surface border border-border rounded-2xl space-y-5">
       <div className="flex items-center gap-3">
-        <div className="p-2.5 rounded-xl bg-sky/10 text-sky border border-sky/20">
-          <UserCog className="w-6 h-6" />
+        <div className="text-text-secondary">
+          <UserCog className="w-5 h-5" />
         </div>
-        <h3 className="text-[16px] font-bold text-white">Account</h3>
+        <h3 className="text-[14px] font-semibold text-white">Account</h3>
       </div>
 
       {notice && (

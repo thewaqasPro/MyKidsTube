@@ -57,7 +57,7 @@ class _SmartCleanupSheetState extends State<SmartCleanupSheet> {
             children: [
               const Icon(Icons.check_circle_rounded, color: Colors.greenAccent, size: 20),
               const SizedBox(width: 8),
-              Text('Cleaned up $count stale videos from library.'),
+              Text('Removed $count videos.'),
             ],
           ),
           backgroundColor: KidColors.cardDark,
@@ -118,7 +118,7 @@ class _SmartCleanupSheetState extends State<SmartCleanupSheet> {
                         ),
                         const SizedBox(width: 10),
                         const Text(
-                          'Smart Catalog Cleanup',
+                          'Clean up videos',
                           style: TextStyle(
                             color: Colors.white,
                             fontSize: 18,
@@ -135,7 +135,7 @@ class _SmartCleanupSheetState extends State<SmartCleanupSheet> {
                 ),
                 const SizedBox(height: 6),
                 const Text(
-                  'These videos were frequently skipped or never watched. Clean them up to make room for fresh content.',
+                  'These videos were frequently skipped or never watched. Remove them to make room for new ones.',
                   style: TextStyle(color: Colors.white60, fontSize: 13, height: 1.3),
                 ),
                 const SizedBox(height: 16),
@@ -149,12 +149,12 @@ class _SmartCleanupSheetState extends State<SmartCleanupSheet> {
                           const Icon(Icons.verified_rounded, size: 48, color: KidColors.mint),
                           const SizedBox(height: 12),
                           const Text(
-                            'Your catalog is in great shape!',
+                            'Nothing to clean up',
                             style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600),
                           ),
                           const SizedBox(height: 4),
                           const Text(
-                            'No cleanup needed. All videos are active or favorited.',
+                            'All videos are being watched or are favourites.',
                             style: TextStyle(color: Colors.white54, fontSize: 13),
                           ),
                         ],
@@ -283,7 +283,7 @@ class _SmartCleanupSheetState extends State<SmartCleanupSheet> {
                         child: ElevatedButton.icon(
                           onPressed: _selectedIds.isEmpty ? null : () => _executeCleanup(context),
                           icon: const Icon(Icons.delete_sweep_rounded, size: 18),
-                          label: Text('Clean Up Selected (${_selectedIds.length})'),
+                          label: Text('Remove ${_selectedIds.length} video${_selectedIds.length == 1 ? '' : 's'}'),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: KidColors.red,
                             foregroundColor: Colors.white,

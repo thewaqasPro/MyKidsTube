@@ -22,9 +22,9 @@ export const AnalyticsKpiGrid: React.FC<AnalyticsKpiGridProps> = ({ summary = {}
   return (
     <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
       {/* Screen Time */}
-      <div className="p-5 bg-surface border border-border rounded-2xl shadow-sm">
+      <div className="p-5 bg-surface border border-border rounded-2xl">
         <div className="flex items-center justify-between text-text-secondary">
-          <span className="text-[12px] font-semibold uppercase tracking-wider">Screen Time</span>
+          <span className="text-[12px] font-semibold">Total watched</span>
           <Clock className="w-4 h-4 text-sky" />
         </div>
         <div className="mt-3">
@@ -35,58 +35,58 @@ export const AnalyticsKpiGrid: React.FC<AnalyticsKpiGridProps> = ({ summary = {}
           </span>
         </div>
         <div className="mt-2 text-[12px] text-text-secondary">
-          {summary.total_events || 0} viewing sessions logged
+          {summary.total_events || 0} videos played
         </div>
       </div>
 
       {/* Completion Rate */}
-      <div className="p-5 bg-surface border border-border rounded-2xl shadow-sm">
+      <div className="p-5 bg-surface border border-border rounded-2xl">
         <div className="flex items-center justify-between text-text-secondary">
-          <span className="text-[12px] font-semibold uppercase tracking-wider">Captured Attention</span>
+          <span className="text-[12px] font-semibold">Watched to the end</span>
           <CheckCircle2 className="w-4 h-4 text-mint" />
         </div>
         <div className="mt-3">
-          <span className="text-[28px] font-extrabold text-mint">
+          <span className="text-[28px] font-bold text-white">
             {summary.completion_rate || 0}%
           </span>
-          <span className="text-[12px] text-text-secondary ml-2">Completed ({summary.completed_count || 0})</span>
+          <span className="text-[12px] text-text-secondary ml-2"> ({summary.completed_count || 0})</span>
         </div>
         <div className="mt-2 text-[12px] text-text-secondary">
-          Videos watched through &ge; 75%
+          At least 75% of the video
         </div>
       </div>
 
       {/* Quick Pass Rate */}
-      <div className="p-5 bg-surface border border-border rounded-2xl shadow-sm">
+      <div className="p-5 bg-surface border border-border rounded-2xl">
         <div className="flex items-center justify-between text-text-secondary">
-          <span className="text-[12px] font-semibold uppercase tracking-wider">Quick Pass / Bounce</span>
+          <span className="text-[12px] font-semibold">Skipped quickly</span>
           <AlertTriangle className="w-4 h-4 text-coral" />
         </div>
         <div className="mt-3">
-          <span className="text-[28px] font-extrabold text-coral">
+          <span className="text-[28px] font-bold text-white">
             {summary.skip_rate || 0}%
           </span>
-          <span className="text-[12px] text-text-secondary ml-2">Skipped ({summary.skipped_count || 0})</span>
+          <span className="text-[12px] text-text-secondary ml-2"> ({summary.skipped_count || 0})</span>
         </div>
         <div className="mt-2 text-[12px] text-text-secondary">
-          Abandoned within &lt; 10 seconds
+          Left within 10 seconds
         </div>
       </div>
 
       {/* Partial Engagement */}
-      <div className="p-5 bg-surface border border-border rounded-2xl shadow-sm">
+      <div className="p-5 bg-surface border border-border rounded-2xl">
         <div className="flex items-center justify-between text-text-secondary">
-          <span className="text-[12px] font-semibold uppercase tracking-wider">Partial Watch</span>
+          <span className="text-[12px] font-semibold">Watched partly</span>
           <PlaySquare className="w-4 h-4 text-sun" />
         </div>
         <div className="mt-3">
-          <span className="text-[28px] font-extrabold text-sun">
+          <span className="text-[28px] font-bold text-white">
             {summary.partial_rate || 0}%
           </span>
           <span className="text-[12px] text-text-secondary ml-2">({summary.partial_count || 0})</span>
         </div>
         <div className="mt-2 text-[12px] text-text-secondary">
-          Watched 15% – 75% before pause
+          15% to 75% of the video
         </div>
       </div>
     </section>

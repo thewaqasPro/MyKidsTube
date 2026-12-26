@@ -1,26 +1,15 @@
 import React from 'react';
 import type { ChildProfile } from '@/types/video';
 import {
-  Smartphone,
   Tablet,
   Plus,
   RefreshCw,
   X,
-  ShieldCheck,
   AlertCircle,
   CheckCircle,
-  Trash2,
 } from 'lucide-react';
 
-/** Devices report in at most every 5 minutes, so anything within 7 counts as active. */
-function lastSeenLabel(iso?: string | null): string {
-  if (!iso) return 'Not yet';
-  const minutes = Math.floor((Date.now() - new Date(iso).getTime()) / 60_000);
-  if (minutes < 7) return 'Active now';
-  if (minutes < 60) return `${minutes} min ago`;
-  if (minutes < 48 * 60) return `${Math.floor(minutes / 60)} h ago`;
-  return `${Math.floor(minutes / 1440)} days ago`;
-}
+import { DeviceStatus, PageHeader, Row, Section, buttonClass, primaryButtonClass } from './ui';
 
 export interface StudioDevicesTabProps {
   devicesList: any[];
@@ -64,43 +53,27 @@ export const StudioDevicesTab: React.FC<StudioDevicesTabProps> = ({
   initialProfiles,
 }) => {
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-[22px] font-bold text-white tracking-tight">Kid Tablet & Phone Devices</h1>
-          <p className="text-[13px] text-text-muted">Pair and manage mobile apps running MyKidsTube on phones or tablets.</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={onTogglePairingOpen}
-            className="flex items-center gap-2 px-4 py-2 bg-coral hover:bg-coral-hover text-[13px] font-semibold text-white rounded-xl shadow-lg shadow-coral/20 transition-all cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            Pair New Device
-          </button>
-          <button
-            onClick={onRefresh}
-            disabled={loadingDevices}
-            className="flex items-center gap-2 px-3.5 py-2 bg-surface hover:bg-surface-hover text-[12px] font-medium text-white rounded-xl border border-border transition-colors cursor-pointer"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loadingDevices ? 'animate-spin' : ''}`} />
-            Refresh
-          </button>
-        </div>
-      </div>
+    <div className="space-y-6 max-w-3xl">
+      <PageHeader title="Devices">
+        <button onClick={onRefresh} disabled={loadingDevices} className={buttonClass}>
+          <RefreshCw className={`w-3.5 h-3.5 ${loadingDevices ? 'animate-spin' : ''}`} />
+          Refresh
+        </button>
+        <button onClick={onTogglePairingOpen} className={primaryButtonClass}>
+          <Plus className="w-4 h-4" />
+          Add device
+        </button>
+      </PageHeader>
 
       {/* PAIR NEW DEVICE FORM / CARD */}
       {(isPairingOpen || devicesList.length === 0) && (
-        <div className="p-6 bg-surface border-2 border-border rounded-2xl shadow-xl space-y-5">
+        <div className="p-6 bg-surface border border-border rounded-2xl space-y-5">
           <div className="flex items-start justify-between">
             <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-xl bg-sky/10 text-sky border border-sky/20">
-                <Smartphone className="w-6 h-6" />
-              </div>
               <div>
-                <h2 className="text-[16px] font-bold text-white">Connect Device by Pairing Code</h2>
+                <h2 className="text-[16px] font-bold text-white">Add a kid's device</h2>
                 <p className="text-[12px] text-text-secondary">
-                  Open MyKidsTube on your kid's phone or tablet to find the 6-character code (e.g. ABC-234).
+                  Open MyKidsTube on it and enter the code it shows.
                 </p>
               </div>
             </div>
@@ -118,8 +91,8 @@ export const StudioDevicesTab: React.FC<StudioDevicesTabProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {/* Code Input */}
               <div>
-                <label className="block text-[11px] font-semibold text-text-secondary uppercase tracking-wider mb-1.5">
-                  Pairing Code *
+                <label className="block text-[11px] font-semibold text-text-secondary mb-1.5">
+                  Code
                 </label>
                 <input
                   type="text"
@@ -140,8 +113,8 @@ export const StudioDevicesTab: React.FC<StudioDevicesTabProps> = ({
 
               {/* Child Profile */}
               <div>
-                <label className="block text-[11px] font-semibold text-text-secondary uppercase tracking-wider mb-1.5">
-                  Child Profile
+                <label className="block text-[11px] font-semibold text-text-secondary mb-1.5">
+                  Child
                 </label>
                 <select
                   value={pairProfileId}
@@ -161,8 +134,8 @@ export const StudioDevicesTab: React.FC<StudioDevicesTabProps> = ({
 
               {/* Device Name */}
               <div>
-                <label className="block text-[11px] font-semibold text-text-secondary uppercase tracking-wider mb-1.5">
-                  Device Name (Optional)
+                <label className="block text-[11px] font-semibold text-text-secondary mb-1.5">
+                  Name (optional)
                 </label>
                 <input
                   type="text"
@@ -193,17 +166,16 @@ export const StudioDevicesTab: React.FC<StudioDevicesTabProps> = ({
               <button
                 type="submit"
                 disabled={isSubmittingPair || !pairCode.trim()}
-                className="flex items-center gap-2 px-5 py-2.5 bg-coral hover:bg-coral-hover disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold text-[13px] rounded-xl shadow-lg shadow-coral/30 transition-all cursor-pointer"
+                className="flex items-center gap-2 px-5 py-2.5 bg-coral hover:bg-coral-hover disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold text-[13px] rounded-xl transition-all cursor-pointer"
               >
                 {isSubmittingPair ? (
                   <>
                     <RefreshCw className="w-4 h-4 animate-spin" />
-                    Authorizing Device...
+                    Adding…
                   </>
                 ) : (
                   <>
-                    <ShieldCheck className="w-4 h-4" />
-                    Authorize & Connect Device
+                    Add device
                   </>
                 )}
               </button>
@@ -212,87 +184,29 @@ export const StudioDevicesTab: React.FC<StudioDevicesTabProps> = ({
         </div>
       )}
 
-      {/* DEVICES LIST */}
-      {loadingDevices ? (
-        <div className="p-12 text-center text-text-muted text-[13px]">Loading paired devices...</div>
-      ) : devicesList.length === 0 ? (
-        <div className="p-8 bg-surface border border-border rounded-2xl text-center space-y-2">
-          <p className="text-[13px] text-text-secondary">
-            Enter the 6-character code from your phone or tablet above to link your first device.
-          </p>
-        </div>
+      {loadingDevices && devicesList.length === 0 ? (
+        <p className="text-[13px] text-text-secondary">Loading…</p>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {devicesList.map((dev: any) => (
-            <div key={dev.id} className="p-6 bg-surface border border-border rounded-2xl space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-3">
-                  <div
-                    className={`p-2.5 rounded-xl ${
-                      dev.status === 'paired'
-                        ? 'bg-emerald-500/10 text-emerald-400'
-                        : 'bg-amber-500/10 text-amber-400'
-                    }`}
-                  >
-                    <Tablet className="w-6 h-6" />
-                  </div>
-                  <div>
-                    <h3 className="font-semibold text-white">{dev.device_name || 'Kids Device'}</h3>
-                    <p className="text-[12px] text-text-secondary">
-                      Status:{' '}
-                      <span
-                        className={
-                          dev.status === 'paired'
-                            ? 'text-emerald-400 font-medium'
-                            : 'text-amber-400 font-medium'
-                        }
-                      >
-                        {dev.status === 'paired' ? 'Paired' : 'Pending Authorization'}
-                      </span>
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  {dev.pairing_code && (
-                    <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-canvas-deep text-text-secondary border border-border">
-                      {dev.pairing_code}
-                    </span>
-                  )}
+        devicesList.length > 0 && (
+          <Section title="Kid devices">
+            {devicesList.map((dev: any) => {
+              const name = dev.device_name || 'Kids Device';
+              return (
+                <Row key={dev.id} icon={<Tablet />} title={name} hint={<DeviceStatus device={dev} />}>
+                  {dev.profile_name && dev.profile_name !== 'All Kids' && <span>{dev.profile_name}</span>}
+                  {dev.app_version && <span>v{dev.app_version}</span>}
                   <button
-                    onClick={() => onUnpair(dev.id, dev.device_name || 'Kids Device')}
+                    onClick={() => onUnpair(dev.id, name)}
                     disabled={deletingDeviceId === dev.id}
-                    className="p-1.5 text-text-muted hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors cursor-pointer"
-                    title="Unpair Device"
+                    className={buttonClass}
                   >
-                    <Trash2 className="w-4 h-4" />
+                    Unpair
                   </button>
-                </div>
-              </div>
-              <div className="p-4 rounded-xl bg-canvas-deep border border-border text-[12px] space-y-2">
-                <div className="flex justify-between">
-                  <span className="text-text-secondary">Profile Assigned:</span>
-                  <span className="text-white font-medium">{dev.profile_name || 'All Kids'}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-text-secondary">Last seen:</span>
-                  <span className="text-white font-medium">{lastSeenLabel(dev.last_seen_at)}</span>
-                </div>
-                {dev.app_version && (
-                  <div className="flex justify-between">
-                    <span className="text-text-secondary">App version:</span>
-                    <span className="text-white font-medium">{dev.app_version}</span>
-                  </div>
-                )}
-                {dev.created_at && (
-                  <div className="flex justify-between">
-                    <span className="text-text-secondary">Registered:</span>
-                    <span className="text-text-secondary">{new Date(dev.created_at).toLocaleDateString()}</span>
-                  </div>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
+                </Row>
+              );
+            })}
+          </Section>
+        )
       )}
     </div>
   );

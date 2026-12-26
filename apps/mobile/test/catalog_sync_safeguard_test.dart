@@ -571,16 +571,16 @@ void main() {
       await tester.pump();
 
       // Verify safety cap card is displayed
-      expect(find.text('Mass Removal Blocked (Safety Cap)'), findsOneWidget);
-      expect(find.text('Confirm Deletion'), findsOneWidget);
-      expect(find.text('Keep Offline'), findsOneWidget);
+      expect(find.text('Many videos were removed online'), findsOneWidget);
+      expect(find.text('Remove'), findsOneWidget);
+      expect(find.text('Keep them'), findsOneWidget);
 
-      // Tap 'Keep Offline'
-      await tester.tap(find.text('Keep Offline'));
+      // Tap 'Keep them'
+      await tester.tap(find.text('Keep them'));
       await tester.pump();
 
       // Card disappears, local library preserved
-      expect(find.text('Mass Removal Blocked (Safety Cap)'), findsNothing);
+      expect(find.text('Many videos were removed online'), findsNothing);
       expect(provider.hasPendingMassPrune, false);
       expect(fakeDb.localVideos.length, 10);
     });

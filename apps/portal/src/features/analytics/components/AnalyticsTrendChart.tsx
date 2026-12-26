@@ -22,19 +22,19 @@ export const AnalyticsTrendChart: React.FC<AnalyticsTrendChartProps> = ({
   const maxSeriesMins = Math.max(1, ...timeSeries.map((t) => t.minutes || 0));
 
   return (
-    <div className="lg:col-span-2 p-6 bg-surface border border-border rounded-2xl shadow-sm flex flex-col justify-between">
+    <div className="lg:col-span-2 p-6 bg-surface border border-border rounded-2xl flex flex-col justify-between">
       <div>
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <BarChart3 className="w-4 h-4 text-sky" />
-            <h2 className="text-[15px] font-bold text-text-primary uppercase tracking-wider">
-              Daily Viewing Trend ({selectedRange.toUpperCase()})
+            <h2 className="text-[15px] font-bold text-text-primary">
+              Watched per day ({selectedRange.toUpperCase()})
             </h2>
           </div>
           <span className="text-[12px] text-text-secondary">Minutes per day</span>
         </div>
         <p className="text-[12.5px] text-text-secondary mt-1">
-          Hover to inspect viewing sessions and completion breakdown.
+          Point at a day for details.
         </p>
       </div>
 
@@ -46,7 +46,7 @@ export const AnalyticsTrendChart: React.FC<AnalyticsTrendChartProps> = ({
             return (
               <div key={idx} className="flex-1 flex flex-col items-center group relative h-full justify-end">
                 {/* Hover Tooltip */}
-                <div className="absolute -top-12 opacity-0 group-hover:opacity-100 transition-opacity bg-sidebar/95 border border-border px-2.5 py-1.5 rounded-lg text-center z-10 pointer-events-none whitespace-nowrap shadow-xl">
+                <div className="absolute -top-12 opacity-0 group-hover:opacity-100 transition-opacity bg-sidebar/95 border border-border px-2.5 py-1.5 rounded-lg text-center z-10 pointer-events-none whitespace-nowrap">
                   <p className="text-[11px] font-bold text-text-primary">{item.date} ({item.day_label})</p>
                   <p className="text-[10px] text-sky">{item.minutes} mins • {item.views} plays</p>
                   <p className="text-[9px] text-mint">&check; {item.completed} completed • &times; {item.skipped} skipped</p>

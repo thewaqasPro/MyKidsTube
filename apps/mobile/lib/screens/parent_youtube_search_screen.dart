@@ -297,7 +297,7 @@ class _ParentYouTubeSearchScreenState extends State<ParentYouTubeSearchScreen> {
                         },
                       ),
                     IconButton(
-                      icon: const Icon(Icons.arrow_forward_rounded, color: Colors.redAccent),
+                      icon: const Icon(Icons.arrow_forward_rounded, color: KidColors.sky),
                       onPressed: _performSearch,
                     ),
                   ],
@@ -331,7 +331,7 @@ class _ParentYouTubeSearchScreenState extends State<ParentYouTubeSearchScreen> {
           if (_results.isEmpty && !_isLoading) ...[
             const SizedBox(height: 12),
             const Text(
-              'Popular Kid Channels:',
+              'Popular channels',
               style: TextStyle(color: Colors.white54, fontSize: 12, fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 6),
@@ -382,10 +382,10 @@ class _ParentYouTubeSearchScreenState extends State<ParentYouTubeSearchScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
-          color: isSelected ? Colors.redAccent.withValues(alpha: 0.2) : KidColors.cardDark,
+          color: isSelected ? KidColors.sky.withValues(alpha: 0.2) : KidColors.cardDark,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: isSelected ? Colors.redAccent : Colors.white12,
+            color: isSelected ? KidColors.sky : Colors.white12,
             width: 1.2,
           ),
         ),
@@ -395,7 +395,7 @@ class _ParentYouTubeSearchScreenState extends State<ParentYouTubeSearchScreen> {
             Icon(
               icon,
               size: 15,
-              color: isSelected ? Colors.redAccent : Colors.white60,
+              color: isSelected ? KidColors.sky : Colors.white60,
             ),
             const SizedBox(width: 6),
             Text(
@@ -430,7 +430,7 @@ class _ParentYouTubeSearchScreenState extends State<ParentYouTubeSearchScreen> {
                   Checkbox(
                     value: _selectedVideoIds.length == _results.length && _results.isNotEmpty,
                     onChanged: (_) => _toggleSelectAll(),
-                    activeColor: Colors.redAccent,
+                    activeColor: KidColors.sky,
                     visualDensity: VisualDensity.compact,
                   ),
                   Text(
@@ -485,7 +485,7 @@ class _ParentYouTubeSearchScreenState extends State<ParentYouTubeSearchScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            CircularProgressIndicator(color: Colors.redAccent),
+            CircularProgressIndicator(color: KidColors.sky),
             SizedBox(height: 16),
             Text(
               'Loading videos from YouTube...',
@@ -533,7 +533,7 @@ class _ParentYouTubeSearchScreenState extends State<ParentYouTubeSearchScreen> {
               ),
               const SizedBox(height: 16),
               const Text(
-                'Search YouTube Channels or Topics',
+                'Find videos on YouTube',
                 style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 8),
@@ -567,7 +567,7 @@ class _ParentYouTubeSearchScreenState extends State<ParentYouTubeSearchScreen> {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
             side: BorderSide(
-              color: isSelected ? Colors.redAccent : Colors.white.withValues(alpha: 0.06),
+              color: isSelected ? KidColors.sky : Colors.white.withValues(alpha: 0.06),
               width: isSelected ? 1.5 : 1.0,
             ),
           ),
@@ -599,7 +599,7 @@ class _ParentYouTubeSearchScreenState extends State<ParentYouTubeSearchScreen> {
                         }
                       });
                     },
-                    activeColor: Colors.redAccent,
+                    activeColor: KidColors.sky,
                     visualDensity: VisualDensity.compact,
                   ),
 
@@ -708,7 +708,7 @@ class _ParentYouTubeSearchScreenState extends State<ParentYouTubeSearchScreen> {
                       icon: const Icon(Icons.add_rounded, size: 16),
                       label: const Text('Add'),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.redAccent,
+                        backgroundColor: KidColors.sky,
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                         minimumSize: const Size(60, 32),
@@ -753,7 +753,7 @@ class _ParentYouTubeSearchScreenState extends State<ParentYouTubeSearchScreen> {
           else
             const CircleAvatar(
               radius: 22,
-              backgroundColor: Colors.redAccent,
+              backgroundColor: KidColors.sky,
               child: Icon(Icons.tv_rounded, color: Colors.white),
             ),
           const SizedBox(width: 12),
@@ -847,7 +847,7 @@ class _ParentYouTubeSearchScreenState extends State<ParentYouTubeSearchScreen> {
                   overflow: TextOverflow.ellipsis,
                 ),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.redAccent,
+                  backgroundColor: KidColors.sky,
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),

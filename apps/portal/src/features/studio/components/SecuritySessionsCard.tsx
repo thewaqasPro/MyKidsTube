@@ -22,13 +22,13 @@ export const SecuritySessionsCard: React.FC<SecuritySessionsCardProps> = ({
     <div className="p-6 bg-surface border border-border rounded-2xl space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-xl bg-sky/10 text-sky border border-sky/20">
-            <Laptop className="w-6 h-6" />
+          <div className="text-text-secondary">
+            <Laptop className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="text-[16px] font-bold text-white">Active Parent Sessions</h3>
+            <h3 className="text-[14px] font-semibold text-white">Signed-in browsers and phones</h3>
             <p className="text-[12px] text-text-muted">
-              Review and revoke active sessions across computers, tablets, and phones.
+              Sign out the ones you don't recognise.
             </p>
           </div>
         </div>
@@ -37,7 +37,7 @@ export const SecuritySessionsCard: React.FC<SecuritySessionsCardProps> = ({
             onClick={onRevokeOtherSessions}
             className="px-3.5 py-2 bg-canvas-deep hover:bg-surface text-white text-[12px] font-medium rounded-xl border border-border transition-colors cursor-pointer"
           >
-            Revoke Other Devices
+            Sign out all others
           </button>
           <button
             onClick={onRefreshSessions}
@@ -51,10 +51,10 @@ export const SecuritySessionsCard: React.FC<SecuritySessionsCardProps> = ({
       </div>
 
       {loadingSessions ? (
-        <div className="p-6 text-center text-text-muted text-[12px]">Loading active sessions...</div>
+        <div className="p-6 text-center text-text-muted text-[12px]">Loading…</div>
       ) : sessionsList.length === 0 ? (
         <div className="p-6 bg-canvas-deep border border-border rounded-xl text-center text-[12px] text-text-muted">
-          Current session active.
+          Only this browser is signed in.
         </div>
       ) : (
         <div className="space-y-2.5">
@@ -68,7 +68,7 @@ export const SecuritySessionsCard: React.FC<SecuritySessionsCardProps> = ({
                   <Laptop className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-[12px] font-medium text-white truncate font-mono">
+                  <p className="text-[12px] font-medium text-white truncate">
                     {s.userAgent ? s.userAgent.slice(0, 48) : 'Web Browser Session'}
                   </p>
                   <p className="text-[11px] text-text-muted">
@@ -82,7 +82,7 @@ export const SecuritySessionsCard: React.FC<SecuritySessionsCardProps> = ({
                 disabled={revokingSessionId === s.token}
                 className="px-3 py-1.5 text-[11px] text-red-400 hover:bg-red-500/10 rounded-lg border border-red-500/20 transition-colors cursor-pointer"
               >
-                Revoke
+                Sign out
               </button>
             </div>
           ))}

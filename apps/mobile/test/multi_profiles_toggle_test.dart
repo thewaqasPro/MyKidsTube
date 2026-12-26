@@ -91,26 +91,28 @@ void main() {
       await tester.tap(find.text('Settings'));
       await tester.pumpAndSettle();
 
-      final toggleFinder = find.widgetWithText(SwitchListTile, 'Multi-Kid Profiles');
+      final toggleFinder = find.widgetWithText(SwitchListTile, 'Separate kid profiles');
       expect(toggleFinder, findsOneWidget);
 
       // Default OFF: Manage Profiles button should be hidden
       expect(provider.multiProfilesEnabled, isFalse);
-      expect(find.text('Manage Profiles'), findsNothing);
+      expect(find.text('Manage profiles'), findsNothing);
 
       // Tap toggle to enable
+      await tester.ensureVisible(toggleFinder);
       await tester.tap(toggleFinder);
       await tester.pumpAndSettle();
 
       expect(provider.multiProfilesEnabled, isTrue);
-      expect(find.text('Manage Profiles'), findsOneWidget);
+      expect(find.text('Manage profiles'), findsOneWidget);
 
       // Tap toggle again to disable
+      await tester.ensureVisible(toggleFinder);
       await tester.tap(toggleFinder);
       await tester.pumpAndSettle();
 
       expect(provider.multiProfilesEnabled, isFalse);
-      expect(find.text('Manage Profiles'), findsNothing);
+      expect(find.text('Manage profiles'), findsNothing);
     });
   });
 }

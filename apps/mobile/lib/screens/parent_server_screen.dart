@@ -164,7 +164,7 @@ class _ParentServerScreenState extends State<ParentServerScreen> {
           backgroundColor: KidColors.bgDark,
           appBar: AppBar(
             title: const Text(
-              'Server & Pairing',
+              'Pairing and server',
               style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
             ),
             backgroundColor: KidColors.bgDark,

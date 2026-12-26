@@ -143,15 +143,10 @@ void main() {
       await tester.tap(find.text('Settings'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Parent Settings'), findsOneWidget);
+      expect(find.text('Settings'), findsNWidgets(2));
       expect(find.text('MyKidsTube v1.4.0'), findsOneWidget);
 
-      final advancedTile = find.text('Advanced & Self-Hosting');
-      await tester.ensureVisible(advancedTile);
-      await tester.tap(advancedTile);
-      await tester.pumpAndSettle();
-
-      final updateCard = find.text('Check for App Updates');
+      final updateCard = find.text('App update');
       await tester.ensureVisible(updateCard);
       await tester.tap(updateCard);
       await tester.pumpAndSettle();
@@ -192,12 +187,7 @@ void main() {
       await tester.tap(find.text('Settings'));
       await tester.pumpAndSettle();
 
-      final advancedTile = find.text('Advanced & Self-Hosting');
-      await tester.ensureVisible(advancedTile);
-      await tester.tap(advancedTile);
-      await tester.pumpAndSettle();
-
-      final updateCard = find.text('Check for App Updates');
+      final updateCard = find.text('App update');
       await tester.ensureVisible(updateCard);
       await tester.tap(updateCard);
       await tester.pumpAndSettle();

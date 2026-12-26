@@ -19,7 +19,7 @@ export function useStudioDevices({
   setNotification,
 }: UseStudioDevicesProps) {
   const [devicesList, setDevicesList] = useState<any[]>([]);
-  const [loadingDevices, setLoadingDevices] = useState(false);
+  const [loadingDevices, setLoadingDevices] = useState(true);
   const [isPairingOpen, setIsPairingOpen] = useState(false);
   const [pairCode, setPairCode] = useState('');
   const [pairProfileId, setPairProfileId] = useState(

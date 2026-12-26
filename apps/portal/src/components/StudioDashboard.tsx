@@ -9,6 +9,7 @@ import { StudioAnalyticsView } from './StudioAnalyticsView';
 import { StudioOverviewTab } from '@/features/studio/components/StudioOverviewTab';
 import { StudioVideosTab } from '@/features/studio/components/StudioVideosTab';
 import { StudioDevicesTab } from '@/features/studio/components/StudioDevicesTab';
+import { StudioRulesTab } from '@/features/studio/components/StudioRulesTab';
 import { StudioSecurityTab } from '@/features/studio/components/StudioSecurityTab';
 import { useStudioDevices } from '@/features/studio/hooks/useStudioDevices';
 import { useStudioSecurity } from '@/features/studio/hooks/useStudioSecurity';
@@ -96,7 +97,7 @@ export const StudioDashboard: React.FC<StudioDashboardProps> = ({
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const hash = window.location.hash.replace('#', '');
-      if (hash && ['dashboard', 'videos', 'devices', 'analytics', 'settings'].includes(hash)) {
+      if (hash && ['dashboard', 'videos', 'rules', 'devices', 'analytics', 'settings'].includes(hash)) {
         setActiveTab(hash);
       }
     }
@@ -110,7 +111,7 @@ export const StudioDashboard: React.FC<StudioDashboardProps> = ({
   };
 
   useEffect(() => {
-    if (activeTab === 'devices') devices.fetchDevices();
+    if (activeTab === 'devices' || activeTab === 'dashboard') devices.fetchDevices();
     else if (activeTab === 'settings') {
       security.fetchPasskeys();
       security.fetchSessions();
@@ -351,7 +352,9 @@ export const StudioDashboard: React.FC<StudioDashboardProps> = ({
           {activeTab === 'dashboard' && (
             <StudioOverviewTab
               totalVideos={videos.length}
-              onNavigateToVideos={() => handleSelectTab('videos')}
+              devices={devices.devicesList}
+              loadingDevices={devices.loadingDevices}
+              onNavigate={handleSelectTab}
             />
           )}
 
@@ -374,6 +377,8 @@ export const StudioDashboard: React.FC<StudioDashboardProps> = ({
               isDeletingId={isDeletingId}
             />
           )}
+
+          {activeTab === 'rules' && <StudioRulesTab />}
 
           {activeTab === 'devices' && (
             <StudioDevicesTab
@@ -480,11 +485,11 @@ export const StudioDashboard: React.FC<StudioDashboardProps> = ({
       {/* Mobile Bottom Navigation Bar (Phone Parent Control View) */}
       <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-sidebar/95 backdrop-blur border-t border-border px-2 py-1.5 flex items-center justify-around">
         {[
-          { id: 'dashboard', label: 'Home' },
+          { id: 'dashboard', label: 'Overview' },
           { id: 'videos', label: 'Videos' },
+          { id: 'rules', label: 'Time' },
           { id: 'devices', label: 'Devices' },
-          { id: 'analytics', label: 'Stats' },
-          { id: 'settings', label: 'Rules' },
+          { id: 'settings', label: 'Settings' },
         ].map((tab) => {
           const active = activeTab === tab.id;
           return (
@@ -492,8 +497,8 @@ export const StudioDashboard: React.FC<StudioDashboardProps> = ({
               key={tab.id}
               type="button"
               onClick={() => handleSelectTab(tab.id)}
-              className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition-colors cursor-pointer ${
-                active ? 'bg-surface text-sky border border-border' : 'text-text-secondary hover:text-white'
+              className={`px-3 py-2 rounded-full text-[12px] font-semibold transition-colors cursor-pointer ${
+                active ? 'bg-white/10 text-white' : 'text-text-secondary hover:text-white'
               }`}
             >
               {tab.label}

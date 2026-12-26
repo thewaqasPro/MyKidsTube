@@ -248,9 +248,9 @@ void main() {
       expect(find.text('For child safety, the default PIN (1234) must be changed before accessing parental controls and dashboard settings.'), findsOneWidget);
 
       // Verify management sections are hidden / not accessible
-      expect(find.text('Media Library'), findsNothing);
-      expect(find.text('Watch Time & Analytics'), findsNothing);
-      expect(find.text('Device Storage & Media'), findsNothing);
+      expect(find.text('Library'), findsNothing);
+      expect(find.text('Watched today'), findsNothing);
+      expect(find.text('Downloads and storage'), findsNothing);
     });
 
     testWidgets('ParentDashboardScreen displays full controls when PIN is changed', (tester) async {
@@ -267,19 +267,17 @@ void main() {
 
       // Verify normal dashboard elements are reachable
       expect(find.text('Parent Dashboard Locked'), findsNothing);
-      expect(find.text('Media Library'), findsOneWidget);
-      expect(find.text('Watch Time & Analytics'), findsOneWidget);
+      expect(find.text('Library'), findsOneWidget);
+      expect(find.text('Watched today'), findsOneWidget);
 
       await tester.tap(find.text('Settings'));
       await tester.pumpAndSettle();
-      expect(find.text('PIN & Security Settings'), findsOneWidget);
-      await tester.tap(find.text('Advanced & Self-Hosting'));
-      await tester.pumpAndSettle();
-      expect(find.text('Device Storage & Media'), findsOneWidget);
-      expect(find.text('Server & Pairing'), findsOneWidget);
+      expect(find.text('Parent PIN'), findsOneWidget);
+      expect(find.text('Downloads and storage'), findsOneWidget);
+      expect(find.text('Pairing and server'), findsOneWidget);
     });
 
-    testWidgets('ParentSecurityScreen renders Mandatory PIN Setup banner when isForceChange is true', (tester) async {
+    testWidgets('ParentSecurityScreen renders the default PIN warning when isForceChange is true', (tester) async {
       final provider = AppProvider();
 
       await tester.pumpWidget(
@@ -291,8 +289,8 @@ void main() {
         ),
       );
 
-      expect(find.text('Mandatory PIN Setup'), findsOneWidget);
-      expect(find.text('The default PIN (1234) must be replaced before accessing parental controls.'), findsOneWidget);
+      expect(find.text('Choose your own PIN'), findsOneWidget);
+      expect(find.text('The default PIN 1234 is easy to guess.'), findsOneWidget);
     });
   });
 

@@ -151,3 +151,20 @@ body {
   transform-origin: center center !important;
 }
 
+
+/* Parent Studio: neutral greys and one accent, like the parent area of the app */
+.studio {
+  --color-canvas-deep: #141414;
+  --color-canvas: #0f0f0f;
+  --color-sidebar: #0f0f0f;
+  --color-surface: #1a1a1a;
+  --color-surface-hover: #222222;
+  --color-surface-elevated: #242424;
+  --color-border: #2a2a2a;
+  --color-border-strong: #363636;
+  --color-text-secondary: #aaaaaa;
+  --color-text-muted: #8a8a8a;
+  --color-coral: #2878d8;
+  --color-coral-hover: #2169c0;
+  --color-sky: #3ea6ff;
+}

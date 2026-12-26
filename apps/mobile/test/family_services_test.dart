@@ -309,6 +309,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('All changes saved'), findsOneWidget);
     expect(find.textContaining('Last seen'), findsOneWidget);
+    expect(find.text('Pause all devices'), findsOneWidget);
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
     expect(find.text('Reset PIN on kid devices'), findsOneWidget);
     await tester.tap(find.text('Screen Time'));
     await tester.pumpAndSettle();

@@ -40,7 +40,7 @@ export const UploadBulkUrlsCard: React.FC<UploadBulkUrlsCardProps> = ({
     <form onSubmit={handleAddLinks} className="mt-5 space-y-5">
       <div>
         <label className="block text-[13px] font-medium text-text-primary mb-1.5">
-          Paste Video or Shorts URLs (One URL per line)
+          YouTube links, one per line
         </label>
         <textarea
           rows={4}
@@ -52,7 +52,7 @@ export const UploadBulkUrlsCard: React.FC<UploadBulkUrlsCardProps> = ({
         />
         {urlsInput.includes('list=') && (
           <div className="mt-2 p-2.5 bg-sky/15 border border-sky/30 rounded-xl text-[12px] text-sky flex items-center justify-between">
-            <span>This URL contains a playlist parameter! Switch to Playlist mode to preview and batch-import all items.</span>
+            <span>This link belongs to a playlist. You can add the whole playlist instead.</span>
             <button
               type="button"
               onClick={() => {
@@ -61,7 +61,7 @@ export const UploadBulkUrlsCard: React.FC<UploadBulkUrlsCardProps> = ({
               }}
               className="px-2.5 py-1 bg-sky hover:bg-sky-hover text-white rounded-lg text-[11px] font-semibold transition-colors cursor-pointer"
             >
-              Switch to Playlist Mode
+              Add the playlist
             </button>
           </div>
         )}
@@ -87,7 +87,7 @@ export const UploadBulkUrlsCard: React.FC<UploadBulkUrlsCardProps> = ({
 
         <div>
           <label className="block text-[13px] font-medium text-text-primary mb-1.5">
-            Assign to Child Profiles
+            Kids
           </label>
           <div className="flex flex-wrap gap-2 pt-1">
             {profiles.map((p) => {
@@ -141,10 +141,10 @@ export const UploadBulkUrlsCard: React.FC<UploadBulkUrlsCardProps> = ({
       <button
         type="submit"
         disabled={isSubmitting}
-        className="w-full h-12 bg-gradient-to-r from-coral to-coral-hover disabled:opacity-50 text-white font-display font-black text-sm rounded-2xl shadow-lg shadow-coral/20 transition-all cursor-pointer flex items-center justify-center gap-2 active:scale-95 border border-white/10"
+        className="w-full h-12 bg-coral hover:bg-coral-hover disabled:opacity-50 text-white font-semibold text-sm rounded-2xl transition-all cursor-pointer flex items-center justify-center gap-2 active:scale-95 border border-white/10"
       >
         <Plus className="w-4 h-4" />
-        <span>{isSubmitting ? 'Fetching Safe Metadata...' : 'Add to Wishlist & Make Immediately Playable'}</span>
+        <span>{isSubmitting ? 'Adding…' : 'Add videos'}</span>
       </button>
     </form>
   );

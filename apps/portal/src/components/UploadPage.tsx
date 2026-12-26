@@ -201,47 +201,44 @@ export const UploadPage: React.FC<UploadPageProps> = ({
           onCloseMobile={() => setIsMobileSidebarOpen(false)}
         />
 
-        <main className="flex-1 min-w-0 p-4 sm:p-6 md:p-8 space-y-8 max-w-5xl">
+        <main className="flex-1 min-w-0 p-4 sm:p-6 md:p-8 space-y-8 max-w-3xl">
           {/* Step 1: Ingestion Card */}
-          <section className="p-6 sm:p-8 bg-surface border-2 border-border rounded-[32px] shadow-xl">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-5 border-b-2 border-border gap-4">
+          <section className="p-5 bg-surface border border-border rounded-2xl">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-5 border-b border-border gap-4">
               <div className="flex items-center gap-3.5">
-                <div className="flex items-center justify-center w-9 h-9 rounded-2xl bg-gradient-to-tr from-coral to-sun text-white font-display font-black text-base shadow-md shadow-coral/30">
-                  1
-                </div>
                 <div>
-                  <h2 className="text-xl font-display font-black text-white tracking-wide">Add Family Videos</h2>
+                  <h2 className="text-[22px] font-bold text-white tracking-tight">Add videos</h2>
                   <p className="text-xs text-text-muted font-medium mt-0.5">
-                    Import entire playlists or paste custom URLs.<br/> Automatically caches thumbnails and enables instant playback.
+                    Paste links or import a whole playlist.
                   </p>
                 </div>
               </div>
 
               {/* Mode Switcher Tabs */}
-              <div className="flex items-center p-1.5 bg-canvas-deep border-2 border-border rounded-2xl self-start sm:self-auto">
+              <div className="flex items-center p-1.5 bg-canvas-deep border border-border rounded-2xl self-start sm:self-auto">
                 <button
                   type="button"
                   onClick={() => setIngestMode('playlist')}
                   className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                     ingestMode === 'playlist'
-                      ? 'bg-gradient-to-r from-coral to-coral-hover text-white shadow-md shadow-coral/30'
+                      ? 'bg-coral hover:bg-coral-hover text-white'
                       : 'text-text-muted hover:text-white'
                   }`}
                 >
                   <ListVideo className="w-4 h-4" />
-                  <span>Playlist / Mix URL</span>
+                  <span>Playlist</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setIngestMode('urls')}
                   className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                     ingestMode === 'urls'
-                      ? 'bg-gradient-to-r from-coral to-coral-hover text-white shadow-md shadow-coral/30'
+                      ? 'bg-coral hover:bg-coral-hover text-white'
                       : 'text-text-muted hover:text-white'
                   }`}
                 >
                   <Plus className="w-4 h-4" />
-                  <span>Single / Bulk URLs</span>
+                  <span>Links</span>
                 </button>
               </div>
             </div>

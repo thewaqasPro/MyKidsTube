@@ -93,7 +93,7 @@ class _ParentAnalyticsScreenState extends State<ParentAnalyticsScreen> {
       backgroundColor: KidColors.bgDark,
       appBar: AppBar(
         title: const Text(
-          'Watch Time & Intelligence',
+          'Watch History',
           style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
         ),
         backgroundColor: KidColors.bgDark,
@@ -105,14 +105,14 @@ class _ParentAnalyticsScreenState extends State<ParentAnalyticsScreen> {
         ),
         actions: [
           IconButton(
-            tooltip: 'Refresh Analytics',
+            tooltip: 'Refresh',
             icon: const Icon(Icons.refresh_rounded),
             onPressed: _loadAnalytics,
           ),
         ],
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator(color: KidColors.primary))
+          ? const Center(child: CircularProgressIndicator(color: KidColors.sky))
           : SingleChildScrollView(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
               child: Column(
@@ -158,7 +158,7 @@ class _ParentAnalyticsScreenState extends State<ParentAnalyticsScreen> {
                     children: [
                       Expanded(
                         child: _buildMetricTile(
-                          title: 'Screen Time',
+                          title: 'Total watched',
                           value: _formatSeconds(totalSecs),
                           subtitle: 'Today ${_formatSeconds(todaySecs)} • $totalSessions sessions',
                           icon: Icons.schedule_rounded,
@@ -168,9 +168,9 @@ class _ParentAnalyticsScreenState extends State<ParentAnalyticsScreen> {
                       const SizedBox(width: 12),
                       Expanded(
                         child: _buildMetricTile(
-                          title: 'Captured Attention',
+                          title: 'Watched to the end',
                           value: '$completionRate%',
-                          subtitle: 'Completed ($completedCount) ≥75%',
+                          subtitle: '$completedCount videos',
                           icon: Icons.check_circle_outline_rounded,
                           accentColor: KidColors.mint,
                         ),
@@ -182,19 +182,19 @@ class _ParentAnalyticsScreenState extends State<ParentAnalyticsScreen> {
                     children: [
                       Expanded(
                         child: _buildMetricTile(
-                          title: 'Quick Pass / Bounce',
+                          title: 'Skipped quickly',
                           value: '$skipRate%',
-                          subtitle: 'Skipped ($skippedCount) <10s',
+                          subtitle: '$skippedCount under 10 seconds',
                           icon: Icons.warning_amber_rounded,
-                          accentColor: KidColors.coral,
+                          accentColor: KidColors.sky,
                         ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: _buildMetricTile(
-                          title: 'Partial Watch',
+                          title: 'Watched partly',
                           value: '$partialRate%',
-                          subtitle: 'Partial ($partialCount) 15%–75%',
+                          subtitle: '$partialCount videos',
                           icon: Icons.play_circle_outline_rounded,
                           accentColor: KidColors.sun,
                         ),
@@ -227,7 +227,7 @@ class _ParentAnalyticsScreenState extends State<ParentAnalyticsScreen> {
                           children: [
                             const Row(
                               children: [
-                                Icon(Icons.cloud_sync_rounded, color: KidColors.primary, size: 20),
+                                Icon(Icons.cloud_sync_rounded, color: KidColors.sky, size: 20),
                                 SizedBox(width: 8),
                                 Text(
                                   'Sent to the parent phone',
@@ -245,7 +245,7 @@ class _ParentAnalyticsScreenState extends State<ParentAnalyticsScreen> {
                                 ),
                               ),
                               child: Text(
-                                unsyncedCount > 0 ? '$unsyncedCount WAITING' : 'UP TO DATE',
+                                unsyncedCount > 0 ? '$unsyncedCount waiting' : 'Up to date',
                                 style: TextStyle(
                                   color: unsyncedCount > 0 ? KidColors.yellow : KidColors.green,
                                   fontSize: 10.5,
@@ -269,7 +269,7 @@ class _ParentAnalyticsScreenState extends State<ParentAnalyticsScreen> {
                           width: double.infinity,
                           child: ElevatedButton.icon(
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: KidColors.primary,
+                              backgroundColor: KidColors.sky,
                               foregroundColor: Colors.white,
                               padding: const EdgeInsets.symmetric(vertical: 12),
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -305,10 +305,10 @@ class _ParentAnalyticsScreenState extends State<ParentAnalyticsScreen> {
                       children: [
                         const Row(
                           children: [
-                            Icon(Icons.bar_chart_rounded, color: KidColors.accent, size: 20),
+                            Icon(Icons.bar_chart_rounded, color: KidColors.sky, size: 20),
                             SizedBox(width: 8),
                             Text(
-                              '7-Day Watch Trend',
+                              'Last 7 days',
                               style: TextStyle(color: Colors.white, fontSize: 15.5, fontWeight: FontWeight.w700),
                             ),
                           ],
@@ -338,7 +338,7 @@ class _ParentAnalyticsScreenState extends State<ParentAnalyticsScreen> {
                             const SizedBox(width: 8),
                             const Expanded(
                               child: Text(
-                                'Content Kids Love Most',
+                                'Favourite videos',
                                 style: TextStyle(color: Colors.white, fontSize: 15.5, fontWeight: FontWeight.w700),
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -351,7 +351,7 @@ class _ParentAnalyticsScreenState extends State<ParentAnalyticsScreen> {
                                 borderRadius: BorderRadius.circular(8),
                               ),
                               child: const Text(
-                                'High Completion',
+                                'Watched to the end',
                                 style: TextStyle(color: KidColors.green, fontSize: 10, fontWeight: FontWeight.w700),
                               ),
                             ),
@@ -363,7 +363,7 @@ class _ParentAnalyticsScreenState extends State<ParentAnalyticsScreen> {
                             padding: EdgeInsets.symmetric(vertical: 18),
                             child: Center(
                               child: Text(
-                                'No completed watch sessions recorded yet.',
+                                'Nothing watched to the end yet.',
                                 style: TextStyle(color: KidColors.textMuted, fontSize: 13),
                               ),
                             ),
@@ -378,7 +378,7 @@ class _ParentAnalyticsScreenState extends State<ParentAnalyticsScreen> {
                               final v = lovedVideos[idx];
                               final title = v['title']?.toString() ?? 'Video';
                               final thumbnailUrl = v['thumbnail_url']?.toString() ?? '';
-                              final channelName = v['channel_name']?.toString() ?? 'WonderKids';
+                              final channelName = v['channel_name']?.toString() ?? 'YouTube';
                               final secs = (v['total_seconds'] as num?)?.toInt() ?? 0;
                               final views = (v['views'] as num?)?.toInt() ?? 1;
                               final completed = (v['completed_count'] as num?)?.toInt() ?? 0;
@@ -491,7 +491,7 @@ class _ParentAnalyticsScreenState extends State<ParentAnalyticsScreen> {
                             const SizedBox(width: 8),
                             const Expanded(
                               child: Text(
-                                'Passed Quickly (< 10s)',
+                                'Skipped quickly',
                                 style: TextStyle(color: Colors.white, fontSize: 15.5, fontWeight: FontWeight.w700),
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -504,7 +504,7 @@ class _ParentAnalyticsScreenState extends State<ParentAnalyticsScreen> {
                                 borderRadius: BorderRadius.circular(8),
                               ),
                               child: const Text(
-                                'Low Interest',
+                                'Under 10 seconds',
                                 style: TextStyle(color: KidColors.yellow, fontSize: 10, fontWeight: FontWeight.w700),
                               ),
                             ),
@@ -516,7 +516,7 @@ class _ParentAnalyticsScreenState extends State<ParentAnalyticsScreen> {
                             padding: EdgeInsets.symmetric(vertical: 18),
                             child: Center(
                               child: Text(
-                                'No quick skips recorded. Kids are enjoying their content!',
+                                'Nothing skipped so far.',
                                 style: TextStyle(color: KidColors.textMuted, fontSize: 13),
                               ),
                             ),
@@ -531,7 +531,7 @@ class _ParentAnalyticsScreenState extends State<ParentAnalyticsScreen> {
                               final v = skippedVideos[idx];
                               final title = v['title']?.toString() ?? 'Video';
                               final thumbnailUrl = v['thumbnail_url']?.toString() ?? '';
-                              final channelName = v['channel_name']?.toString() ?? 'WonderKids';
+                              final channelName = v['channel_name']?.toString() ?? 'YouTube';
                               final skipCount = (v['skip_count'] as num?)?.toInt() ?? 1;
                               final avgSecs = (v['avg_seconds'] as num?)?.toDouble() ?? 0.0;
 
@@ -636,7 +636,7 @@ class _ParentAnalyticsScreenState extends State<ParentAnalyticsScreen> {
                               Icon(Icons.pie_chart_outline_rounded, color: KidColors.green, size: 20),
                               SizedBox(width: 8),
                               Text(
-                                'Category Breakdown',
+                                'Time by category',
                                 style: TextStyle(color: Colors.white, fontSize: 15.5, fontWeight: FontWeight.w700),
                               ),
                             ],
@@ -737,16 +737,16 @@ class _ParentAnalyticsScreenState extends State<ParentAnalyticsScreen> {
         duration: const Duration(milliseconds: 180),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: isSelected ? KidColors.primary : KidColors.cardDark,
+          color: isSelected ? KidColors.sky : KidColors.cardDark,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: isSelected ? KidColors.primary : KidColors.borderDark,
+            color: isSelected ? KidColors.sky : KidColors.borderDark,
             width: isSelected ? 1.5 : 1,
           ),
           boxShadow: isSelected
               ? [
                   BoxShadow(
-                    color: KidColors.primary.withValues(alpha: 0.35),
+                    color: KidColors.sky.withValues(alpha: 0.35),
                     blurRadius: 8,
                     offset: const Offset(0, 2),
                   )
@@ -819,7 +819,7 @@ class _ParentAnalyticsScreenState extends State<ParentAnalyticsScreen> {
           const SizedBox(height: 4),
           Text(
             subtitle,
-            style: TextStyle(color: accentColor.withValues(alpha: 0.85), fontSize: 10.5, fontWeight: FontWeight.w600),
+            style: TextStyle(color: KidColors.textMuted.withValues(alpha: 0.85), fontSize: 10.5, fontWeight: FontWeight.w600),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
@@ -866,10 +866,10 @@ class _ParentAnalyticsScreenState extends State<ParentAnalyticsScreen> {
                   height: 70 * ratio,
                   width: 22,
                   decoration: BoxDecoration(
-                    color: secs > 0 ? KidColors.primary : KidColors.bgDark,
+                    color: secs > 0 ? KidColors.sky : KidColors.bgDark,
                     borderRadius: BorderRadius.circular(6),
                     border: Border.all(
-                      color: secs > 0 ? KidColors.primary : KidColors.borderDark,
+                      color: secs > 0 ? KidColors.sky : KidColors.borderDark,
                     ),
                   ),
                 ),
@@ -903,32 +903,20 @@ class _ParentAnalyticsScreenState extends State<ParentAnalyticsScreen> {
         children: [
           Row(
             children: [
-              const Icon(Icons.insights_rounded, color: KidColors.accent, size: 20),
+              const Icon(Icons.insights_rounded, color: KidColors.sky, size: 20),
               const SizedBox(width: 8),
               const Expanded(
                 child: Text(
-                  'Audience Attention Funnel',
+                  'Session length',
                   style: TextStyle(color: Colors.white, fontSize: 15.5, fontWeight: FontWeight.w700),
                   overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                decoration: BoxDecoration(
-                  color: KidColors.accent.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: const Text(
-                  'Retention',
-                  style: TextStyle(color: KidColors.accent, fontSize: 10, fontWeight: FontWeight.w700),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 6),
           const Text(
-            'Viewing session duration distribution from initial click to deep immersion.',
+            'How long your kids stay with one video.',
             style: TextStyle(color: KidColors.textMuted, fontSize: 12),
           ),
           const SizedBox(height: 16),

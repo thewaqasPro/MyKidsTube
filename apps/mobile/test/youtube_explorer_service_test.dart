@@ -81,7 +81,7 @@ void main() {
       expect(find.text('Search & Add YouTube Videos'), findsOneWidget);
       expect(find.text('Search Channel'), findsOneWidget);
       expect(find.text('Keyword Search'), findsOneWidget);
-      expect(find.text('Popular Kid Channels:'), findsOneWidget);
+      expect(find.text('Popular channels'), findsOneWidget);
       expect(find.text('@peppapig'), findsOneWidget);
       expect(find.text('@CoComelon'), findsOneWidget);
     });

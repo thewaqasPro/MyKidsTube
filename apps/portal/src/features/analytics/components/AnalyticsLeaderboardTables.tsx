@@ -34,21 +34,21 @@ export const AnalyticsLeaderboardTables: React.FC<AnalyticsLeaderboardTablesProp
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
       {/* Loved Videos */}
-      <div className="p-6 sm:p-7 bg-surface border-2 border-border rounded-[32px] shadow-xl">
+      <div className="p-6 sm:p-7 bg-surface border border-border rounded-2xl">
         <div className="flex items-center justify-between mb-5">
           <div className="flex items-center gap-2.5">
             <Flame className="w-5 h-5 text-coral" />
-            <h2 className="text-sm font-display font-black text-text-primary tracking-wide">
-              Content Kids Love Most
+            <h2 className="text-sm font-semibold text-text-primary tracking-wide">
+              Favourite videos
             </h2>
           </div>
           <span className="text-[11px] text-mint font-bold bg-mint/15 border border-mint/30 px-3 py-1 rounded-full">
-            High Completion & Replays
+            Watched to the end
           </span>
         </div>
 
         {lovedVideos.length === 0 ? (
-          <p className="text-xs text-text-secondary py-10 text-center font-medium">No repeat viewing patterns recorded yet.</p>
+          <p className="text-xs text-text-secondary py-10 text-center font-medium">Nothing watched to the end yet.</p>
         ) : (
           <div className="divide-y divide-border">
             {lovedVideos.map((video, idx) => (
@@ -80,21 +80,21 @@ export const AnalyticsLeaderboardTables: React.FC<AnalyticsLeaderboardTablesProp
       </div>
 
       {/* Videos Passed Quickly */}
-      <div className="p-6 sm:p-7 bg-surface border-2 border-border rounded-[32px] shadow-xl">
+      <div className="p-6 sm:p-7 bg-surface border border-border rounded-2xl">
         <div className="flex items-center justify-between mb-5">
           <div className="flex items-center gap-2.5">
             <ThumbsDown className="w-5 h-5 text-coral" />
-            <h2 className="text-sm font-display font-black text-text-primary tracking-wide">
-              Passed Quickly (&lt; 10s Skips)
+            <h2 className="text-sm font-semibold text-text-primary tracking-wide">
+              Skipped quickly
             </h2>
           </div>
           <span className="text-[11px] text-coral font-bold bg-coral/15 border border-coral/30 px-3 py-1 rounded-full">
-            Lost Interest Fast
+            Under 10 seconds
           </span>
         </div>
 
         {skippedVideos.length === 0 ? (
-          <p className="text-xs text-text-secondary py-10 text-center font-medium">No fast skips detected. Kids are engaged!</p>
+          <p className="text-xs text-text-secondary py-10 text-center font-medium">Nothing skipped so far.</p>
         ) : (
           <div className="divide-y divide-border">
             {skippedVideos.map((video, idx) => (
@@ -119,7 +119,7 @@ export const AnalyticsLeaderboardTables: React.FC<AnalyticsLeaderboardTablesProp
                   <span className="text-xs font-bold text-coral block">
                     {video.skip_pct}% bounce
                   </span>
-                  <span className="text-[10px] text-text-muted">Consider pruning</span>
+                  <span className="text-[10px] text-text-muted">Maybe remove</span>
                 </div>
               </div>
             ))}
