@@ -44,6 +44,8 @@ jobs:
           cache: pnpm
           cache-dependency-path: apps/portal/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      # Generates the types for astro:* modules and style imports
+      - run: pnpm astro sync
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
