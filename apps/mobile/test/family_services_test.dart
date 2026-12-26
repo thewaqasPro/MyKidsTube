@@ -277,7 +277,7 @@ void main() {
   test('Device status', () {
     final now = DateTime.utc(2026, 1, 1, 12);
     String at(String? seen, {bool isPaused = false}) => deviceStatus({'last_seen_at': seen}, isPaused: isPaused, now: now);
-    expect(at('2026-01-01 11:59:00'), 'Active now');
+    expect(at('2026-01-01 11:54:00'), 'Active now');
     expect(at('2026-01-01T09:00:00.000Z'), 'Last seen 3 h ago');
     expect(at(null), 'Not seen yet');
     expect(at('2026-01-01 11:59:00', isPaused: true), 'Paused');

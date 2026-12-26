@@ -136,10 +136,11 @@ export const POST: APIRoute = async (context) => {
         const statements = [
           db
             .prepare(
-              `INSERT OR IGNORE INTO watch_events (
+              `INSERT INTO watch_events (
                 id, family_id, video_id, device_id, profile_id, seconds_watched,
                 video_duration, completion_rate, is_completed, is_skipped, event_at
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              ON CONFLICT(id) DO NOTHING`
             )
             .bind(eventId, ctx.familyId, vId, dId, pId, secs, duration, completionRate, isCompleted, isSkipped, eventAt),
           // changes() is 0 when the event above was already stored, so a resend never counts twice

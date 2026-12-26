@@ -126,10 +126,18 @@ class _ParentServerScreenState extends State<ParentServerScreen> {
             ),
           );
         }
+      } else if (status == 'offline') {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not reach the server. Check the internet connection and try again.'),
+            backgroundColor: KidColors.red,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
       } else if (status == 'pending') {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Waiting for approval in Web Studio...'),
+            content: Text('Not approved yet. Enter the code on the parent phone.'),
             backgroundColor: KidColors.yellow,
             behavior: SnackBarBehavior.floating,
           ),

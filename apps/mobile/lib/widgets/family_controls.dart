@@ -166,7 +166,8 @@ String deviceStatus(Map<String, dynamic> device, {required bool isPaused, DateTi
   final seen = DateTime.tryParse(raw);
   if (seen == null) return 'Not seen yet';
   final ago = (now ?? DateTime.now()).difference(seen);
-  if (ago.inMinutes < 3) return 'Active now';
+  // The server notes activity at most every 5 minutes
+  if (ago.inMinutes < 7) return 'Active now';
   if (ago.inMinutes < 60) return 'Last seen ${ago.inMinutes} min ago';
   if (ago.inHours < 48) return 'Last seen ${ago.inHours} h ago';
   return 'Last seen ${ago.inDays} days ago';

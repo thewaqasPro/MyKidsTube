@@ -1049,7 +1049,7 @@ class AppProvider extends ChangeNotifier {
       }
       return 'pending';
     }
-    return 'pending';
+    return 'offline';
   }
 
   Future<void> switchProfile(ChildProfile profile) async {

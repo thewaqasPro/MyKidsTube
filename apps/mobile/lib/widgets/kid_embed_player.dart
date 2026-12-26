@@ -442,7 +442,9 @@ class KidEmbedPlayerState extends State<KidEmbedPlayer> {
           },
           onWebResourceError: (WebResourceError error) {
             // Ignore subresource failures (analytics, ad trackers, beacons, thumbnails)
-            if (error.isForMainFrame == false) {
+            // but not a failure of the video frame itself: that would show a broken web page
+            final isVideoFrame = (error.url ?? '').contains('/embed/');
+            if (error.isForMainFrame == false && !isVideoFrame) {
               return;
             }
 
@@ -598,7 +600,7 @@ class KidEmbedPlayerState extends State<KidEmbedPlayer> {
                     const Icon(Icons.wifi_off_rounded, color: KidColors.red, size: 36),
                     const SizedBox(height: 10),
                     const Text(
-                      'Unable to stream embed.',
+                      "Can't play this right now. Check the internet.",
                       style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
                     ),
                     const SizedBox(height: 10),

@@ -208,7 +208,7 @@ class _ParentGateDialogState extends State<ParentGateDialog> {
               const SizedBox(height: 10),
               Text(
                 provider.isDevicePaired
-                    ? 'Forgot it? On the parent phone, open Family settings and choose "Reset PIN on kid devices".'
+                    ? 'Forgot it? On the parent phone, open the dashboard and tap "Reset PIN on kid devices".'
                     : 'Forgot it? Clear the data of this app in the phone settings and set it up again.',
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: KidColors.textMuted, fontSize: 11.5),
