@@ -34,7 +34,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
   final List<int> _tabHistory = [];
   bool _isUsingDefaultPin = false;
   bool _isSyncingFreshVideos = false;
-  String _appVersion = '1.5.1';
+  String _appVersion = '1.6.0';
 
   final List<String> _tabTitles = const [
     'Parent Command Center',
