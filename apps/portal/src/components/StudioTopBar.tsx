@@ -1,20 +1,16 @@
 import React from 'react';
-import { Menu, Search, Plus, Home, Shield, HardDrive, Sparkles } from 'lucide-react';
+import { Menu, Search, Plus, Home, Shield, Sparkles } from 'lucide-react';
 
 export interface StudioTopBarProps {
   onToggleSidebar?: () => void;
   searchQuery?: string;
   onSearchChange?: (q: string) => void;
-  storageUsedGb?: number;
-  storageTotalGb?: number;
 }
 
 export const StudioTopBar: React.FC<StudioTopBarProps> = ({
   onToggleSidebar,
   searchQuery = '',
   onSearchChange,
-  storageUsedGb = 0.8,
-  storageTotalGb = 80,
 }) => {
   return (
     <header className="sticky top-0 z-50 flex items-center justify-between h-16 px-4 sm:px-6 bg-sidebar border-b-2 border-border select-none shadow-sm">
@@ -67,18 +63,8 @@ export const StudioTopBar: React.FC<StudioTopBarProps> = ({
         </div>
       </div>
 
-      {/* 3. Right: Storage Status, Add Video & Switch to Kids App */}
+      {/* 3. Right: Add Video & Switch to Kids App */}
       <div className="flex items-center gap-2.5 sm:gap-3">
-        {/* VPS Storage Badge */}
-        <div className="hidden lg:flex items-center gap-2 px-3.5 py-1.5 bg-surface border border-border rounded-full text-xs">
-          <HardDrive className="w-3.5 h-3.5 text-sky" />
-          <span className="text-text-secondary font-medium">Storage:</span>
-          <span className="font-mono text-text-primary font-bold">
-            {storageUsedGb.toFixed(1)} GB / {storageTotalGb} GB
-          </span>
-          <span className="w-2 h-2 rounded-full bg-mint animate-pulse ml-0.5 shadow-sm shadow-mint" />
-        </div>
-
         {/* Add Video Button */}
         <a
           href="/upload"

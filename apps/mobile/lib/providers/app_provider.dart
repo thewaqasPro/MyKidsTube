@@ -1,7 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math';
-import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -17,6 +15,11 @@ import '../services/engagement_score_service.dart';
 import '../services/catalog_rotator_service.dart';
 import '../models/app_update_info.dart';
 import '../services/app_update_service.dart';
+import '../services/change_queue.dart';
+import '../services/crash_reporter.dart';
+import '../services/parent_pin_service.dart';
+import '../services/screen_time_service.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 class RotationSummary {
   final int addedCount;
@@ -54,7 +57,24 @@ class AppProvider extends ChangeNotifier {
   })  : _db = db ?? DatabaseService.instance,
         _api = api ?? VpsApiService(),
         _downloader = downloader ?? DownloadService.instance,
-        _secureStorage = secureStorage ?? const FlutterSecureStorage();
+        _secureStorage = secureStorage ?? const FlutterSecureStorage() {
+    _pin = ParentPinService(_secureStorage);
+    screenTime = ScreenTimeService(_db);
+    _changes = ChangeQueue(
+      _db,
+      (method, path, body) => _api.sendChange(_vpsUrl, method, path, body),
+      _notifyIfAlive,
+    );
+  }
+
+  late final ParentPinService _pin;
+  late final ScreenTimeService screenTime;
+  late final ChangeQueue _changes;
+  bool _disposed = false;
+
+  void _notifyIfAlive() {
+    if (!_disposed) notifyListeners();
+  }
 
   String _vpsUrl = 'https://mykidstube.kidstube.workers.dev';
   String _deviceName = 'Kids Tablet';
@@ -81,9 +101,6 @@ class AppProvider extends ChangeNotifier {
 
   // Autoplay & Session Limit State
   bool _autoplayEnabled = true;
-  int _autoplaySessionLimitMinutes = 60;
-  DateTime _sessionStartTime = DateTime.now();
-  bool _limitFiredThisSession = false;
 
   // Intro & Branding Skip State
   bool _skipIntroLongVideos = true;
@@ -119,9 +136,28 @@ class AppProvider extends ChangeNotifier {
   AppOrientationMode get orientationMode => _orientationMode;
 
   bool get autoplayEnabled => _autoplayEnabled;
-  int get autoplaySessionLimitMinutes => _autoplaySessionLimitMinutes;
-  DateTime get sessionStartTime => _sessionStartTime;
-  bool get limitFiredThisSession => _limitFiredThisSession;
+  int get dailyLimitMinutes => screenTime.limitMinutes;
+  String? get bedtimeStart => screenTime.bedtimeStart;
+  String? get bedtimeEnd => screenTime.bedtimeEnd;
+
+  /// State of the parent's changes on their way to the cloud.
+  SyncState get changeSyncState => _changes.state;
+  Future<void> retryFailedChanges() => _changes.retryFailed();
+
+  /// True when a parent removed this device remotely; watching waits until it is paired again.
+  bool get needsPairing => _needsPairing;
+  bool _needsPairing = false;
+
+  /// The cloud no longer accepts the parent's sign-in on this phone.
+  bool get isParentSessionExpired => _isParentSessionExpired;
+  bool _isParentSessionExpired = false;
+
+  bool get crashReportsEnabled => _crashReportsEnabled;
+  bool _crashReportsEnabled = false;
+
+  Timer? _watchUploadTimer;
+  DateTime? _lastPlaybackAt;
+  String? _appVersion;
 
   // App Update State
   AppUpdateService _updateService = AppUpdateService();
@@ -170,25 +206,32 @@ class AppProvider extends ChangeNotifier {
     return _skipIntroSeconds;
   }
 
-  bool get isAutoplaySessionLimitReached {
-    if (!_autoplayEnabled) return false;
-    if (_autoplaySessionLimitMinutes <= 0) return false;
-    if (_limitFiredThisSession) return false;
-    final elapsedMinutes = DateTime.now().difference(_sessionStartTime).inMinutes;
-    return elapsedMinutes >= _autoplaySessionLimitMinutes;
+  /// Why watching has to stop right now, or null. A parent's own phone has no bedtime.
+  WatchBlock? get watchBlock {
+    final block = screenTime.block;
+    if (block == WatchBlock.bedtime && isParentRemoteMode) {
+      return screenTime.secondsLeft == 0 ? WatchBlock.dailyLimit : null;
+    }
+    return block;
   }
 
-  /// The limit was hit and no grown-up has extended it yet: players must stay blocked.
-  bool get isWatchLimitLocked =>
-      _limitFiredThisSession && _autoplayEnabled && _autoplaySessionLimitMinutes > 0;
+  /// The last minute before the daily limit.
+  bool get isLastMinute {
+    final left = screenTime.secondsLeft;
+    return left != null && left > 0 && left <= 60;
+  }
 
-  /// Android can keep the app in memory for days; each calendar day starts a fresh session.
-  void startNewSessionIfNewDay() {
-    final now = DateTime.now();
-    final start = _sessionStartTime;
-    if (now.year == start.year && now.month == start.month && now.day == start.day) return;
-    _sessionStartTime = now;
-    _limitFiredThisSession = false;
+  /// Players call this once for every second a video really plays.
+  void recordPlaybackSecond() {
+    final wasLastMinute = isLastMinute;
+    screenTime.tick();
+    _lastPlaybackAt = DateTime.now();
+    if (wasLastMinute != isLastMinute) notifyListeners();
+  }
+
+  Future<void> allowMoreTime(Duration time) async {
+    await screenTime.allow(time);
+    notifyListeners();
   }
 
   int get catalogLimit => _catalogLimit;
@@ -209,7 +252,9 @@ class AppProvider extends ChangeNotifier {
   bool get isServerOnline => _isServerOnline;
   bool get isOfflineOnly => _isOfflineOnly;
   int get cachedBytes => _cachedBytes;
-  int get todayWatchSeconds => _todayWatchSeconds;
+  /// Today's watch time: of all kid devices on the parent's phone, otherwise of this device.
+  int get todayWatchSeconds => isParentRemoteMode ? _familyTodaySeconds ?? 0 : _todayWatchSeconds;
+  int? _familyTodaySeconds;
 
   bool get hasRefreshFailedNotice => _hasRefreshFailedNotice;
   String? get refreshNoticeMessage => _refreshNoticeMessage;
@@ -316,8 +361,12 @@ class AppProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _retryTimer?.cancel();
     _cloudSyncTimer?.cancel();
+    _watchUploadTimer?.cancel();
+    _changes.dispose();
+    unawaited(screenTime.save());
     super.dispose();
   }
 
@@ -334,20 +383,88 @@ class AppProvider extends ChangeNotifier {
     try {
       await _db.setAutoplayEnabled(enabled);
     } catch (_) {}
-    if (isParentRemoteMode) {
-      unawaited(_api.updateRemoteSettings(_vpsUrl, {'autoplay_enabled': enabled}));
+    _pushSettings({'autoplay_enabled': enabled});
+  }
+
+  static const _settingsPath = '/api/v1/parent/settings';
+  static const _profilesPath = '/api/v1/parent/profiles';
+  static const _addVideosPath = '/api/queue/add';
+  static const _videosPath = '/api/studio/videos';
+
+  /// On the parent's phone, settings belong to the family and go to the cloud.
+  void _pushSettings(Map<String, dynamic> patch) {
+    if (!isParentRemoteMode) return;
+    unawaited(_changes.add('PUT', _settingsPath, patch, mergeKey: 'settings').then((_) => _changes.flush()));
+  }
+
+  /// Bedtime as "HH:MM" on this device's clock; nulls switch it off.
+  Future<void> setBedtime(String? start, String? end) async {
+    screenTime.bedtimeStart = start;
+    screenTime.bedtimeEnd = end;
+    notifyListeners();
+    await _persistBedtime();
+    _pushSettings({'bedtime_start': start, 'bedtime_end': end});
+  }
+
+  Future<void> _persistBedtime() async {
+    try {
+      await _db.setSetting('bedtime', '${screenTime.bedtimeStart ?? ''}|${screenTime.bedtimeEnd ?? ''}');
+    } catch (_) {}
+  }
+
+  /// One child's own rules. A null value goes back to the family rule.
+  Future<void> setChildRules(String profileId, Map<String, dynamic> rules) async {
+    _availableProfiles = [
+      for (final p in _availableProfiles) p.id == profileId ? p.withRules(rules) : p,
+    ];
+    _childRules[profileId] = {...?_childRules[profileId], ...rules};
+    notifyListeners();
+    await _changes.add('PATCH', _profilesPath, {'id': profileId, ...rules}, mergeKey: 'rules:$profileId');
+    await _changes.flush();
+  }
+
+  /// Rules by child, from the last overview. Kept apart because the local profile table doesn't store them.
+  final Map<String, Map<String, dynamic>> _childRules = {};
+
+  Future<List<ChildProfile>> _loadProfiles() async => [
+        for (final p in await _db.getAllLocalProfiles())
+          _childRules.containsKey(p.id) ? p.withRules(_childRules[p.id]!) : p,
+      ];
+
+  /// Removes the app PIN on every paired kid device. Needs a connection, so the parent knows it worked.
+  Future<bool> resetDevicePins() async {
+    try {
+      final status = await _api.sendChange(_vpsUrl, 'PUT', _settingsPath, {'reset_device_pins': true});
+      return status == 200;
+    } catch (_) {
+      return false;
     }
   }
 
-  Future<void> setAutoplaySessionLimitMinutes(int minutes) async {
-    _autoplaySessionLimitMinutes = minutes;
+  Future<void> setCrashReportsEnabled(bool enabled) async {
+    _crashReportsEnabled = enabled;
+    _applyCrashReporting();
+    notifyListeners();
+    try {
+      await _db.setSetting('crash_reports_enabled', '$enabled');
+    } catch (_) {}
+  }
+
+  void _applyCrashReporting() {
+    CrashReporter.setSender(
+      _crashReportsEnabled
+          ? (report) => _api.sendCrashReport(_vpsUrl, {...report, 'app_version': _appVersion ?? 'unknown'})
+          : null,
+    );
+  }
+
+  Future<void> setDailyLimitMinutes(int minutes) async {
+    screenTime.limitMinutes = minutes;
     notifyListeners();
     try {
       await _db.setAutoplaySessionLimitMinutes(minutes);
     } catch (_) {}
-    if (isParentRemoteMode) {
-      unawaited(_api.updateRemoteSettings(_vpsUrl, {'daily_limit_minutes': minutes}));
-    }
+    _pushSettings({'daily_limit_minutes': minutes});
   }
 
   Future<void> setSkipIntroLongVideos(bool enabled) async {
@@ -356,9 +473,7 @@ class AppProvider extends ChangeNotifier {
     try {
       await _db.setSkipIntroLongVideosEnabled(enabled);
     } catch (_) {}
-    if (isParentRemoteMode) {
-      unawaited(_api.updateRemoteSettings(_vpsUrl, {'skip_intro_long_videos': enabled}));
-    }
+    _pushSettings({'skip_intro_long_videos': enabled});
   }
 
   Future<void> setSkipIntroShorts(bool enabled) async {
@@ -367,9 +482,7 @@ class AppProvider extends ChangeNotifier {
     try {
       await _db.setSkipIntroShortsEnabled(enabled);
     } catch (_) {}
-    if (isParentRemoteMode) {
-      unawaited(_api.updateRemoteSettings(_vpsUrl, {'skip_intro_shorts': enabled}));
-    }
+    _pushSettings({'skip_intro_shorts': enabled});
   }
 
   Future<void> setSkipIntroSeconds(int seconds) async {
@@ -378,9 +491,7 @@ class AppProvider extends ChangeNotifier {
     try {
       await _db.setSkipIntroSeconds(seconds);
     } catch (_) {}
-    if (isParentRemoteMode) {
-      unawaited(_api.updateRemoteSettings(_vpsUrl, {'skip_intro_seconds': seconds}));
-    }
+    _pushSettings({'skip_intro_seconds': seconds});
   }
 
   Future<void> setMultiProfilesEnabled(bool enabled) async {
@@ -389,9 +500,7 @@ class AppProvider extends ChangeNotifier {
     try {
       await _db.setMultiProfilesEnabled(enabled);
     } catch (_) {}
-    if (isParentRemoteMode) {
-      unawaited(_api.updateRemoteSettings(_vpsUrl, {'multi_profiles_enabled': enabled}));
-    }
+    _pushSettings({'multi_profiles_enabled': enabled});
     await _loadFromLocalDb();
   }
 
@@ -401,9 +510,7 @@ class AppProvider extends ChangeNotifier {
     try {
       await _db.setPlayerSidebarEnabled(enabled);
     } catch (_) {}
-    if (isParentRemoteMode) {
-      unawaited(_api.updateRemoteSettings(_vpsUrl, {'player_sidebar_enabled': enabled}));
-    }
+    _pushSettings({'player_sidebar_enabled': enabled});
   }
 
   @visibleForTesting
@@ -426,7 +533,7 @@ class AppProvider extends ChangeNotifier {
       return info;
     } catch (e) {
       _availableUpdate = AppUpdateInfo.error(
-        currentVersion: currentVersionOverride ?? '1.4.0',
+        currentVersion: currentVersionOverride ?? _appVersion ?? '',
         message: 'Unable to check for updates: $e',
       );
       return _availableUpdate;
@@ -434,23 +541,6 @@ class AppProvider extends ChangeNotifier {
       _isCheckingForUpdate = false;
       notifyListeners();
     }
-  }
-
-  void markAutoplaySessionLimitFired() {
-    _limitFiredThisSession = true;
-    notifyListeners();
-  }
-
-  void extendOrResetAutoplaySession() {
-    _sessionStartTime = DateTime.now();
-    _limitFiredThisSession = false;
-    notifyListeners();
-  }
-
-  @visibleForTesting
-  void setSessionStartTimeForTesting(DateTime time) {
-    _sessionStartTime = time;
-    notifyListeners();
   }
 
   Future<void> applyCurrentOrientationMode() async {
@@ -480,65 +570,45 @@ class AppProvider extends ChangeNotifier {
     }
   }
 
-  // --- PIN Security & Salted Hash Storage ---
-  Future<String> _getOrCreateSalt() async {
-    var salt = await _secureStorage.read(key: 'parent_pin_salt');
-    if (salt == null || salt.isEmpty) {
-      final random = Random.secure();
-      final bytes = List<int>.generate(16, (_) => random.nextInt(256));
-      salt = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
-      await _secureStorage.write(key: 'parent_pin_salt', value: salt);
-    }
-    return salt;
-  }
-
-  String _hashPin(String pin, String salt) {
-    return sha256.convert(utf8.encode('$salt:$pin')).toString();
-  }
-
+  // --- Parent PIN ---
   Future<void> _initPinSecurity() async {
-    final salt = await _getOrCreateSalt();
-    final storedHash = await _secureStorage.read(key: 'parent_pin_hash');
-    if (storedHash == null || storedHash.isEmpty) {
-      // Check legacy setting from SQLite
-      final legacyPin = await _db.getSetting('parent_pin');
-      final pinToUse = (legacyPin != null && legacyPin.isNotEmpty) ? legacyPin : '1234';
-      final newHash = _hashPin(pinToUse, salt);
-      await _secureStorage.write(key: 'parent_pin_hash', value: newHash);
-      // Wipe plaintext pin from SQLite settings
-      await _db.setSetting('parent_pin', '');
-    }
+    String? legacyPin;
+    try {
+      legacyPin = await _db.getSetting('parent_pin');
+    } catch (_) {}
+    await _pin.init(legacyPin: legacyPin);
+    if (legacyPin != null && legacyPin.isNotEmpty) await _db.setSetting('parent_pin', '');
   }
 
-  Future<bool> verifyParentPin(String enteredPin) async {
-    final salt = await _getOrCreateSalt();
-    final storedHash = await _secureStorage.read(key: 'parent_pin_hash');
-    if (storedHash == null || storedHash.isEmpty) {
-      return enteredPin == '1234';
-    }
-    final enteredHash = _hashPin(enteredPin, salt);
-    return enteredHash == storedHash;
-  }
+  /// Checks a PIN and counts wrong tries. [answerIsCorrect] covers the grown-up question.
+  Future<PinCheck> checkParentPin(String pin, {bool answerIsCorrect = false}) =>
+      _pin.check(pin, otherwiseCorrect: answerIsCorrect);
 
-  Future<bool> changeParentPin({required String currentPin, required String newPin}) async {
-    if (!await verifyParentPin(currentPin)) {
-      return false;
-    }
-    if (newPin.length < 4 || !RegExp(r'^\d+$').hasMatch(newPin)) {
-      return false;
-    }
-    final salt = await _getOrCreateSalt();
-    final newHash = _hashPin(newPin, salt);
-    await _secureStorage.write(key: 'parent_pin_hash', value: newHash);
+  Future<Duration> pinLockRemaining() => _pin.lockRemaining();
+
+  Future<PinCheck> changeParentPin({required String currentPin, required String newPin}) async {
+    final check = await _pin.check(currentPin);
+    if (check != PinCheck.ok) return check;
+    if (!await _pin.set(newPin)) return PinCheck.wrong;
     notifyListeners();
-    return true;
+    return PinCheck.ok;
   }
 
-  Future<bool> isUsingDefaultPin() async {
-    final salt = await _getOrCreateSalt();
-    final storedHash = await _secureStorage.read(key: 'parent_pin_hash');
-    if (storedHash == null) return true;
-    return storedHash == _hashPin('1234', salt);
+  Future<bool> isUsingDefaultPin() => _pin.isDefault();
+
+  /// A parent can clear a forgotten PIN on kid devices from their own phone or the Studio.
+  bool _pinResetBaselineNeeded = false;
+  Future<void> _applyPinReset(Object? resetAt) async {
+    if (_accountMode != AccountMode.kidPaired) return;
+    final latest = resetAt?.toString() ?? '';
+    final applied = _pinResetBaselineNeeded ? null : await _db.getSetting('pin_reset_applied');
+    _pinResetBaselineNeeded = false;
+    if (applied == latest) return;
+    // The first value seen after pairing is only remembered, so an old reset never clears a newer PIN
+    if (applied != null && latest.isNotEmpty) {
+      await _pin.resetToDefault();
+    }
+    await _db.setSetting('pin_reset_applied', latest);
   }
 
   Future<void> init() async {
@@ -561,6 +631,13 @@ class AppProvider extends ChangeNotifier {
         try { await _db.setSetting('vps_url', _vpsUrl); } catch (_) {}
       }
 
+      // Not worth waiting for: it is only reported to the parent and in crash reports
+      unawaited(PackageInfo.fromPlatform().then((info) => _appVersion = info.version, onError: (_) => ''));
+      try {
+        _crashReportsEnabled = await _db.getSetting('crash_reports_enabled') == 'true';
+        if (_crashReportsEnabled) _applyCrashReporting();
+      } catch (_) {}
+
       // 2. Initialize PIN security in secure storage
       await _initPinSecurity();
 
@@ -578,6 +655,7 @@ class AppProvider extends ChangeNotifier {
         if (parentToken != null && parentToken.isNotEmpty) {
           _accountMode = AccountMode.parentRemote;
           _api.setAuthToken(parentToken);
+          await _changes.load();
         }
       }
 
@@ -598,6 +676,7 @@ class AppProvider extends ChangeNotifier {
         if (_accountMode != AccountMode.parentRemote && _isDevicePaired) {
           _accountMode = AccountMode.kidPaired;
         }
+        _needsPairing = await _db.getSetting('needs_pairing') == 'true';
         if (_accountMode == AccountMode.kidPaired) {
           // Restarting the app offline must not lift a parent's remote pause
           _isRemotePaused = await _db.getSetting('remote_paused') == 'true';
@@ -637,7 +716,12 @@ class AppProvider extends ChangeNotifier {
       // 4c. Restore saved autoplay settings
       try {
         _autoplayEnabled = await _db.getAutoplayEnabled();
-        _autoplaySessionLimitMinutes = await _db.getAutoplaySessionLimitMinutes();
+        screenTime.limitMinutes = await _db.getAutoplaySessionLimitMinutes();
+        final bedtime = (await _db.getSetting('bedtime'))?.split('|');
+        if (bedtime != null && bedtime.length == 2 && bedtime[0].isNotEmpty) {
+          screenTime.bedtimeStart = bedtime[0];
+          screenTime.bedtimeEnd = bedtime[1];
+        }
       } catch (_) {}
 
       // 4d. Restore saved intro skip & multi-profile settings
@@ -664,7 +748,7 @@ class AppProvider extends ChangeNotifier {
       } else if (_isDevicePaired) {
         await syncFromCloud(force: true);
         _startCloudSyncTimer();
-      } else {
+      } else if (!_needsPairing) {
         await syncCatalog();
       }
     } catch (_) {}
@@ -685,7 +769,7 @@ class AppProvider extends ChangeNotifier {
       _downloadedVideos = await _db.getDownloadedVideos(profileId: currentProfileId);
       _favoriteVideoIds = await _db.getFavoriteIds(profileId: currentProfileId);
       _cachedBytes = await _downloader.getTotalCachedBytes();
-      _availableProfiles = await _db.getAllLocalProfiles();
+      _availableProfiles = await _loadProfiles();
       try {
         _followedChannels = await _db.getFollowedChannels();
       } catch (_) {}
@@ -715,6 +799,7 @@ class AppProvider extends ChangeNotifier {
         final analytics = await _db.getWatchAnalytics(profileId: _activeProfile?.id);
         _todayWatchSeconds = (analytics['today_seconds'] as num?)?.toInt() ?? 0;
       } catch (_) {}
+      await screenTime.load(_activeProfile?.id, alreadyWatched: _todayWatchSeconds);
       try {
         await _loadWatchMetrics();
       } catch (_) {}
@@ -874,7 +959,7 @@ class AppProvider extends ChangeNotifier {
             await _db.upsertLocalProfile(p);
           }
         }
-        _availableProfiles = await _db.getAllLocalProfiles();
+        _availableProfiles = await _loadProfiles();
       } else {
         _isServerOnline = await _api.checkHealth(_vpsUrl);
         _hasRefreshFailedNotice = true;
@@ -892,6 +977,19 @@ class AppProvider extends ChangeNotifier {
 
     await _loadFromLocalDb();
     _isSyncing = false;
+    notifyListeners();
+  }
+
+  Future<void> _setNeedsPairing(bool value) async {
+    _needsPairing = value;
+    try {
+      await _db.setSetting('needs_pairing', '$value');
+    } catch (_) {}
+  }
+
+  /// A grown-up chose to keep using this device on its own.
+  Future<void> continueWithoutPairing() async {
+    await _setNeedsPairing(false);
     notifyListeners();
   }
 
@@ -916,6 +1014,8 @@ class AppProvider extends ChangeNotifier {
         _accountMode = AccountMode.kidPaired;
         await _db.setSetting('is_device_paired', 'true');
         await _db.setSetting('account_mode', 'kidPaired');
+        await _setNeedsPairing(false);
+        _pinResetBaselineNeeded = true;
 
         final token = res['auth_token'] as String?;
         if (token != null && token.isNotEmpty) {
@@ -953,9 +1053,8 @@ class AppProvider extends ChangeNotifier {
   }
 
   Future<void> switchProfile(ChildProfile profile) async {
+    await screenTime.save();
     _activeProfile = profile;
-    _sessionStartTime = DateTime.now();
-    _limitFiredThisSession = false;
     await _db.setSetting('current_profile_id', profile.id);
     await _db.setSetting('current_profile_name', profile.name);
     await _db.setSetting('current_profile_avatar', profile.avatarIcon);
@@ -963,24 +1062,26 @@ class AppProvider extends ChangeNotifier {
       final analytics = await _db.getWatchAnalytics(profileId: profile.id);
       _todayWatchSeconds = (analytics['today_seconds'] as num?)?.toInt() ?? 0;
     } catch (_) {}
+    await screenTime.load(profile.id, alreadyWatched: _todayWatchSeconds);
     _allVideos = await _db.getAllVideos(profileId: profile.id);
     _downloadedVideos = await _db.getDownloadedVideos(profileId: profile.id);
     _favoriteVideoIds = await _db.getFavoriteIds(profileId: profile.id);
     await _loadWatchMetrics();
     reseedRecommendations();
     notifyListeners();
-    await syncCatalog();
+    // On a paired device this also brings in the rules of the child who is now watching
+    await syncFromCloud(force: true);
   }
 
   Future<void> addLocalProfile(ChildProfile profile) async {
     await _db.upsertLocalProfile(profile);
-    _availableProfiles = await _db.getAllLocalProfiles();
+    _availableProfiles = await _loadProfiles();
     notifyListeners();
   }
 
   Future<void> deleteLocalProfile(String profileId) async {
     await _db.deleteLocalProfile(profileId);
-    _availableProfiles = await _db.getAllLocalProfiles();
+    _availableProfiles = await _loadProfiles();
     if (_activeProfile?.id == profileId) {
       final nextProfile = _availableProfiles.isNotEmpty ? _availableProfiles.first : null;
       if (nextProfile != null) {
@@ -1088,16 +1189,7 @@ class AppProvider extends ChangeNotifier {
     await _loadFromLocalDb();
     notifyListeners();
 
-    if (isParentRemoteMode) {
-      unawaited(
-        _api.ingestUrl(
-          _vpsUrl,
-          video.sourceUrl.isNotEmpty ? video.sourceUrl : 'https://www.youtube.com/watch?v=${video.effectiveYoutubeId}',
-          categoryId: video.categoryId,
-          allowedProfileIds: _activeProfile != null ? [_activeProfile!.id] : null,
-        ),
-      );
-    }
+    _pushAddedVideos([video]);
   }
 
   /// Bulk adds multiple YouTube videos directly to local library in a single transaction
@@ -1110,27 +1202,47 @@ class AppProvider extends ChangeNotifier {
     await _loadFromLocalDb();
     notifyListeners();
 
-    if (isParentRemoteMode && videos.isNotEmpty) {
-      final items = videos
-          .map((v) => {
-                'id': v.effectiveYoutubeId,
-                'title': v.title,
-                'channel_name': v.channelName ?? 'YouTube Kids',
-                'thumbnail_url': v.thumbnailUrl,
-                'youtube_url': v.sourceUrl.isNotEmpty
-                    ? v.sourceUrl
-                    : 'https://www.youtube.com/watch?v=${v.effectiveYoutubeId}',
-              })
-          .toList();
-      unawaited(
-        _api.batchAddCloudVideos(
-          _vpsUrl,
-          items,
-          categoryId: videos.first.categoryId,
-          allowedProfileIds: _activeProfile != null ? [_activeProfile!.id] : null,
-        ),
-      );
+    _pushAddedVideos(videos);
+  }
+
+  void _pushAddedVideos(List<VideoItem> videos) {
+    if (!isParentRemoteMode || videos.isEmpty) return;
+    unawaited(() async {
+      final byCategory = <String, List<VideoItem>>{};
+      for (final v in videos) {
+        (byCategory[v.categoryId] ??= []).add(v);
+      }
+      for (final MapEntry(key: categoryId, value: group) in byCategory.entries) {
+        for (var i = 0; i < group.length; i += 60) {
+          await _changes.add('POST', _addVideosPath, {
+            'category_id': categoryId,
+            if (_activeProfile != null) 'allowed_profile_ids': [_activeProfile!.id],
+            'items': [
+              for (final v in group.skip(i).take(60))
+                {
+                  'id': v.effectiveYoutubeId,
+                  'title': v.title,
+                  'channel_name': v.channelName ?? 'YouTube Kids',
+                  'thumbnail_url': v.thumbnailUrl,
+                  'youtube_url': v.sourceUrl.isNotEmpty
+                      ? v.sourceUrl
+                      : 'https://www.youtube.com/watch?v=${v.effectiveYoutubeId}',
+                },
+            ],
+          });
+        }
+      }
+      await _changes.flush();
+    }());
+  }
+
+  /// Deletes in the family library too. Otherwise videos vanish from the parent's phone but stay on kid devices.
+  Future<void> _pushDeletedVideos(List<String> videoIds) async {
+    if (!isParentRemoteMode || videoIds.isEmpty) return;
+    for (var i = 0; i < videoIds.length; i += 100) {
+      await _changes.add('DELETE', _videosPath, {'ids': videoIds.skip(i).take(100).toList()});
     }
+    await _changes.flush();
   }
 
   // --- Catalog Cap & Auto-Rotation API ---
@@ -1173,11 +1285,8 @@ class AppProvider extends ChangeNotifier {
 
   Future<void> pruneStaleVideos(List<String> videoIds) async {
     if (videoIds.isEmpty) return;
-    if (isParentRemoteMode) {
-      // Otherwise the videos vanish from the parent's phone but stay on the kids' devices
-      await _api.deleteVideos(_vpsUrl, videoIds);
-    }
     await _db.deleteVideos(videoIds);
+    await _pushDeletedVideos(videoIds);
     await _loadFromLocalDb();
     notifyListeners();
   }
@@ -1200,6 +1309,7 @@ class AppProvider extends ChangeNotifier {
     if (candidates.isNotEmpty) {
       final idsToPrune = candidates.map((c) => c.id).toList();
       await _db.deleteVideos(idsToPrune);
+      await _pushDeletedVideos(idsToPrune);
       return idsToPrune.length;
     }
     return 0;
@@ -1226,6 +1336,7 @@ class AppProvider extends ChangeNotifier {
           await _db.upsertVideo(video, profileId: _activeProfile?.id);
         }
         added = freshVideos.length;
+        _pushAddedVideos(freshVideos);
         await _loadFromLocalDb();
       }
     } catch (_) {
@@ -1242,6 +1353,7 @@ class AppProvider extends ChangeNotifier {
   /// Deletes a video directly from the local library
   Future<void> deleteStandaloneVideo(String videoId) async {
     await _db.deleteVideos([videoId]);
+    await _pushDeletedVideos([videoId]);
     await _loadFromLocalDb();
     notifyListeners();
   }
@@ -1389,8 +1501,30 @@ class AppProvider extends ChangeNotifier {
     await _loadWatchMetrics();
   }
 
+  /// Watch time from all kid devices, for the parent's phone. Null when the cloud can't be reached.
+  Future<Map<String, dynamic>?> fetchFamilyAnalytics({String? profileId, String? deviceId}) =>
+      _api.fetchParentAnalytics(_vpsUrl, profileId: profileId, deviceId: deviceId);
+
   Future<Map<String, dynamic>> getWatchAnalytics({String? profileId}) async {
     return await _db.getWatchAnalytics(profileId: profileId ?? _activeProfile?.id);
+  }
+
+  bool _isUploadingWatch = false;
+
+  /// Sends recorded watch time from a paired kid device, in batches, without anyone pressing a button.
+  Future<void> uploadWatchEvents() async {
+    if (_accountMode != AccountMode.kidPaired || _isUploadingWatch) return;
+    _isUploadingWatch = true;
+    try {
+      for (var batch = 0; batch < 10; batch++) {
+        final result = await syncWatchEventsToServer();
+        if (result['success'] != true || (result['synced_count'] as int) < 100) break;
+      }
+    } catch (_) {
+      // Tried again on the next timer tick
+    } finally {
+      _isUploadingWatch = false;
+    }
   }
 
   Future<Map<String, dynamic>> syncWatchEventsToServer() async {
@@ -1450,9 +1584,14 @@ class AppProvider extends ChangeNotifier {
     notifyListeners();
 
     bool remoteSuccess = false;
-    try {
-      remoteSuccess = await _api.deleteVideos(_vpsUrl, videoIds);
-    } catch (_) {}
+    if (isParentRemoteMode) {
+      await _pushDeletedVideos(videoIds);
+      remoteSuccess = _changes.state == SyncState.saved;
+    } else {
+      try {
+        remoteSuccess = await _api.deleteVideos(_vpsUrl, videoIds);
+      } catch (_) {}
+    }
 
     // Always prune locally from SQLite and disk, and persist tombstone
     await _db.deleteVideos(videoIds);
@@ -1477,9 +1616,26 @@ class AppProvider extends ChangeNotifier {
   void _startCloudSyncTimer() {
     _cloudSyncTimer?.cancel();
     if (!_isDevicePaired || _accountMode == AccountMode.parentRemote) return;
-    _cloudSyncTimer = Timer.periodic(const Duration(seconds: 45), (_) {
-      syncFromCloud();
+    _cloudSyncTimer = Timer.periodic(const Duration(seconds: 15), (timer) {
+      // A pause should stop a running video quickly; an idle device can ask less often
+      final last = _lastPlaybackAt;
+      final isPlaying = last != null && DateTime.now().difference(last).inSeconds < 15;
+      if (isPlaying || timer.tick % 4 == 0) syncFromCloud();
     });
+    _watchUploadTimer?.cancel();
+    _watchUploadTimer = Timer.periodic(const Duration(minutes: 5), (_) => uploadWatchEvents());
+    unawaited(uploadWatchEvents());
+  }
+
+  /// Called when the app comes back to the foreground.
+  void onAppResumed() {
+    notifyListeners(); // a new day or bedtime may have started meanwhile
+    if (isParentRemoteMode) {
+      unawaited(refreshParentOverview());
+    } else if (_isDevicePaired) {
+      unawaited(syncFromCloud());
+      unawaited(uploadWatchEvents());
+    }
   }
 
   Future<Map<String, dynamic>> signUpParentAccount({
@@ -1539,6 +1695,11 @@ class AppProvider extends ChangeNotifier {
     required String name,
   }) async {
     _cloudSyncTimer?.cancel();
+    _watchUploadTimer?.cancel();
+    _isParentSessionExpired = false;
+    await _setNeedsPairing(false);
+    // Unsent changes of another account must not end up in this one
+    if (_parentEmail != email && await _db.getSetting('changes_owner') != email) await _changes.clear();
     _accountMode = AccountMode.parentRemote;
     _parentEmail = email;
     _parentName = name;
@@ -1555,6 +1716,7 @@ class AppProvider extends ChangeNotifier {
       await _db.setSetting('account_mode', 'parentRemote');
       await _db.setSetting('parent_email', email);
       await _db.setSetting('parent_name', name);
+      await _db.setSetting('changes_owner', email);
     } catch (_) {}
 
     notifyListeners();
@@ -1563,6 +1725,40 @@ class AppProvider extends ChangeNotifier {
 
   Future<void> signOutParentAccount() async {
     await _api.signOutParent(_vpsUrl);
+    await _leaveParentMode();
+  }
+
+  Future<Map<String, dynamic>> changeAccountPassword({required String current, required String next}) async {
+    final res = await _api.changePassword(_vpsUrl, current: current, next: next);
+    final token = res['token'] as String?;
+    if (res['success'] == true && token != null) {
+      // Changing the password ends every other session and starts a new one here
+      _api.setAuthToken(token);
+      await _secureStorage.write(key: 'parent_auth_token', value: token);
+    }
+    return res;
+  }
+
+  Future<Map<String, dynamic>> deleteParentAccount(String password) async {
+    final res = await _api.deleteAccount(_vpsUrl, password);
+    if (res['success'] == true) await _leaveParentMode();
+    return res;
+  }
+
+  Future<bool> isPasswordResetAvailable() async {
+    try {
+      return await _api.isPasswordResetAvailable(_vpsUrl);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<Map<String, dynamic>> requestPasswordReset(String email) => _api.requestPasswordReset(_vpsUrl, email);
+
+  Future<void> _leaveParentMode() async {
+    await _changes.clear();
+    _isParentSessionExpired = false;
+    _childRules.clear();
     _accountMode = _isDevicePaired ? AccountMode.kidPaired : AccountMode.standalone;
     _parentEmail = null;
     _parentName = null;
@@ -1589,9 +1785,16 @@ class AppProvider extends ChangeNotifier {
 
   Future<bool> refreshParentOverview() async {
     if (!isParentRemoteMode) return false;
+    await _changes.flush();
     final overview = await _api.fetchParentOverview(_vpsUrl);
     if (overview == null) return false;
+    if (overview['unauthorized'] == true) {
+      _isParentSessionExpired = true;
+      notifyListeners();
+      return false;
+    }
 
+    _isParentSessionExpired = false;
     _isServerOnline = true;
     final family = overview['family'] as Map<String, dynamic>?;
     if (family != null && family['name'] != null) {
@@ -1602,7 +1805,10 @@ class AppProvider extends ChangeNotifier {
     }
 
     if (overview['settings'] is Map<String, dynamic>) {
-      await _applyRemoteSettingsMap(overview['settings'] as Map<String, dynamic>);
+      await _applyRemoteSettingsMap({
+        ...overview['settings'] as Map<String, dynamic>,
+        ..._changes.pendingFields('settings'),
+      });
     }
 
     if (overview['devices'] is List) {
@@ -1616,10 +1822,12 @@ class AppProvider extends ChangeNotifier {
       for (final rawP in (overview['profiles'] as List)) {
         if (rawP is Map<String, dynamic>) {
           final p = ChildProfile.fromMap(rawP);
-          if (p != null) await _db.upsertLocalProfile(p);
+          if (p == null) continue;
+          await _db.upsertLocalProfile(p);
+          _childRules[p.id] = {...p.rules, ..._changes.pendingFields('rules:${p.id}')};
         }
       }
-      _availableProfiles = await _db.getAllLocalProfiles();
+      _availableProfiles = await _loadProfiles();
       if (_availableProfiles.isNotEmpty &&
           (_activeProfile == null || !_availableProfiles.any((p) => p.id == _activeProfile!.id))) {
         _activeProfile = _availableProfiles.first;
@@ -1648,14 +1856,43 @@ class AppProvider extends ChangeNotifier {
           if (v != null) videos.add(v);
         }
       }
-      if (videos.isNotEmpty) {
-        await _db.batchUpsertCatalog(cats, videos, profileId: targetProfileId);
-      }
+      await _mergeFamilyLibrary(cats, videos, targetProfileId);
       await _loadFromLocalDb();
     }
 
     notifyListeners();
+    try {
+      final watched = await fetchFamilyAnalytics();
+      if (watched != null) {
+        _familyTodaySeconds = (watched['today_seconds'] as num?)?.toInt() ?? 0;
+        notifyListeners();
+      }
+    } catch (_) {}
     return true;
+  }
+
+  /// Makes the parent's phone show the family library: cloud videos in, removed ones out.
+  Future<void> _mergeFamilyLibrary(List<CategoryItem> cats, List<VideoItem> cloud, String profileId) async {
+    final beingDeleted = _changes.pendingValues('DELETE', _videosPath, 'ids').map((id) => '$id').toSet();
+    final videos = cloud.where((v) => !beingDeleted.contains(v.id)).toList();
+    if (videos.isNotEmpty) {
+      try {
+        // Someone added these again elsewhere after they were deleted on this phone
+        await _db.unmarkDeletedVideos(videos.map((v) => v.id).toList());
+      } catch (_) {}
+      await _db.batchUpsertCatalog(cats, videos, profileId: profileId);
+    }
+    final cloudYoutubeIds = videos.map((v) => v.effectiveYoutubeId).toSet();
+    // Videos added on this phone stay until the cloud has its own copy of them
+    final localOnly = (await _db.getAllVideos(profileId: profileId))
+        .where((v) => v.status == 'embed' && !cloudYoutubeIds.contains(v.effectiveYoutubeId))
+        .map((v) => v.id);
+    await _db.pruneRemovedVideos(
+      [...videos.map((v) => v.id), ...localOnly],
+      profileId: profileId,
+      allowEmpty: true,
+      force: true,
+    );
   }
 
   Future<Map<String, dynamic>> pairKidDeviceFromParent({
@@ -1684,17 +1921,20 @@ class AppProvider extends ChangeNotifier {
     return ok;
   }
 
+  /// On the parent's phone the pause only shows as on once the cloud confirmed it: a pause that silently
+  /// failed would be worse than an error message.
   Future<bool> setRemotePaused(bool paused, {String? message}) async {
+    if (isParentRemoteMode) {
+      final res = await _api.updateRemoteSettings(_vpsUrl, {
+        'remote_paused': paused,
+        if (message != null) 'remote_lock_message': message,
+      });
+      if (res == null || res['success'] != true) return false;
+    }
     _isRemotePaused = paused;
     if (message != null) _remoteLockMessage = message;
     notifyListeners();
-
-    if (!isParentRemoteMode) return true;
-    final res = await _api.updateRemoteSettings(_vpsUrl, {
-      'remote_paused': paused,
-      if (message != null) 'remote_lock_message': message,
-    });
-    return res != null && res['success'] == true;
+    return true;
   }
 
   Future<ChildProfile?> createRemoteChildProfile({
@@ -1742,8 +1982,18 @@ class AppProvider extends ChangeNotifier {
     _cloudSyncVersion = (settings['sync_version'] as num?)?.toInt() ?? _cloudSyncVersion;
 
     if (settings['daily_limit_minutes'] != null) {
-      _autoplaySessionLimitMinutes = (settings['daily_limit_minutes'] as num).toInt();
-      try { await _db.setAutoplaySessionLimitMinutes(_autoplaySessionLimitMinutes); } catch (_) {}
+      screenTime.limitMinutes = (settings['daily_limit_minutes'] as num).toInt();
+      try { await _db.setAutoplaySessionLimitMinutes(screenTime.limitMinutes); } catch (_) {}
+    }
+    if (settings.containsKey('bedtime_start')) {
+      screenTime.bedtimeStart = settings['bedtime_start'] as String?;
+      screenTime.bedtimeEnd = settings['bedtime_end'] as String?;
+      await _persistBedtime();
+    }
+    if (settings.containsKey('pin_reset_at')) {
+      try {
+        await _applyPinReset(settings['pin_reset_at']);
+      } catch (_) {}
     }
     if (settings['autoplay_enabled'] != null) {
       _autoplayEnabled = settings['autoplay_enabled'] == true || settings['autoplay_enabled'] == 1;
@@ -1790,7 +2040,12 @@ class AppProvider extends ChangeNotifier {
 
   /// Syncs a paired kid device against GET /api/v1/sync using version-stamped delta checks.
   Future<void> syncFromCloud({bool force = false}) async {
-    if (!_isDevicePaired || _accountMode == AccountMode.parentRemote) {
+    if (_needsPairing) return;
+    if (_accountMode == AccountMode.parentRemote) {
+      await refreshParentOverview();
+      return;
+    }
+    if (!_isDevicePaired) {
       await syncCatalog();
       return;
     }
@@ -1799,10 +2054,13 @@ class AppProvider extends ChangeNotifier {
       _vpsUrl,
       sinceVersion: force ? null : _cloudSyncVersion,
       profileId: _activeProfile?.id,
+      appVersion: _appVersion,
     );
 
     if (syncRes == null) {
-      await syncCatalog();
+      // Offline or a server hiccup: keep the library as it is, the next poll tries again
+      _isServerOnline = false;
+      notifyListeners();
       return;
     }
 
@@ -1811,7 +2069,10 @@ class AppProvider extends ChangeNotifier {
       _isDevicePaired = false;
       _accountMode = AccountMode.standalone;
       _cloudSyncTimer?.cancel();
-      // Nobody can resume an unpaired device remotely, so don't leave it paused forever
+      _watchUploadTimer?.cancel();
+      _cloudSyncVersion = null;
+      // The videos stay, but a grown-up has to pair it again or choose to use it on its own
+      await _setNeedsPairing(true);
       _isRemotePaused = false;
       _remoteLockMessage = '';
       await _persistRemotePause();
@@ -1820,6 +2081,7 @@ class AppProvider extends ChangeNotifier {
         await _db.setSetting('account_mode', 'standalone');
         await _secureStorage.delete(key: 'device_auth_token');
       } catch (_) {}
+      _api.setAuthToken(null);
       notifyListeners();
       return;
     }

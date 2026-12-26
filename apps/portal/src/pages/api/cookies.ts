@@ -26,6 +26,12 @@ export const GET: APIRoute = async (context) => {
   const corsHeaders = getCorsHeaders(context.request, { methods: ['GET', 'POST', 'OPTIONS'], isStateChanging: false });
   const env = await getEnv(context);
   const vpsBase = resolveVpsApiUrl(env);
+  if (!vpsBase) {
+    return new Response(JSON.stringify({ configured: false, valid_cookies_count: 0 }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json', ...corsHeaders },
+    });
+  }
 
   try {
     const res = await fetch(`${vpsBase}/api/v1/cookies/status`);
@@ -50,6 +56,12 @@ export const POST: APIRoute = async (context) => {
   const corsHeaders = getCorsHeaders(context.request, { methods: ['GET', 'POST', 'OPTIONS'], isStateChanging: true });
   const env = await getEnv(context);
   const vpsBase = resolveVpsApiUrl(env);
+  if (!vpsBase) {
+    return new Response(JSON.stringify({ error: 'No media server is configured' }), {
+      status: 503,
+      headers: { 'Content-Type': 'application/json', ...corsHeaders },
+    });
+  }
 
   try {
     const body = await context.request.json().catch(() => ({}));

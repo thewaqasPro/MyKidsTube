@@ -1,13 +1,36 @@
 import type { APIRoute } from 'astro';
 import { getDbData } from '../../../lib/db';
-import { getYoutubeId, resolveMediaBaseUrl } from '../../../lib/constants';
+import { buildStreamUrl, getYoutubeId, resolveMediaBaseUrl } from '../../../lib/constants';
 import { getCorsHeaders, handleOptions } from '../../../lib/cors';
 import { getEnv } from '../../../lib/env';
-import { getFamilySettings, resolveSyncContext } from '../../../lib/familyContext';
+import { getEffectiveSettings, resolveSyncContext, type DeviceAuthContext } from '../../../lib/familyContext';
 
 export const OPTIONS: APIRoute = async ({ request }) => {
   return handleOptions(request, ['GET', 'OPTIONS']);
 };
+
+const SEEN_INTERVAL_MS = 5 * 60_000;
+
+/** The child selected on the device if it is one of this family's, otherwise the one it was paired to. */
+async function resolveActiveChild(ctx: DeviceAuthContext, requested?: string): Promise<string> {
+  if (!requested || requested === ctx.profileId) return ctx.profileId;
+  const known = await ctx.db
+    .prepare('SELECT id FROM child_profiles WHERE id = ? AND family_id = ?')
+    .bind(requested, ctx.familyId)
+    .first();
+  return known ? requested : ctx.profileId;
+}
+
+/** Written at most every 5 minutes, since devices poll far more often than that. */
+async function recordDeviceSeen(ctx: DeviceAuthContext, appVersion: string | null): Promise<void> {
+  if (ctx.lastSeenAt && Date.now() - new Date(ctx.lastSeenAt).getTime() < SEEN_INTERVAL_MS) return;
+  const version = appVersion && /^[\w.+-]{1,20}$/.test(appVersion) ? appVersion : null;
+  await ctx.db
+    .prepare('UPDATE devices SET last_seen_at = ?, app_version = COALESCE(?, app_version) WHERE id = ?')
+    .bind(new Date().toISOString(), version, ctx.deviceId)
+    .run()
+    .catch((err) => console.warn('Could not record device activity:', err));
+}
 
 export const GET: APIRoute = async (context) => {
   const { ctx, errorResponse } = await resolveSyncContext(context);
@@ -22,7 +45,13 @@ export const GET: APIRoute = async (context) => {
     const requestedProfile = url.searchParams.get('profile_id') || undefined;
     const profileId = ctx.kind === 'device' ? ctx.profileId : requestedProfile;
 
-    const settings = await getFamilySettings(ctx.db, ctx.familyId);
+    // A shared tablet follows the rules of whichever child is using it. Parents get the plain family settings.
+    const settings =
+      ctx.kind === 'device'
+        ? await getEffectiveSettings(ctx.db, ctx.familyId, await resolveActiveChild(ctx, requestedProfile))
+        : await getEffectiveSettings(ctx.db, ctx.familyId);
+
+    if (ctx.kind === 'device') await recordDeviceSeen(ctx, url.searchParams.get('app_version'));
 
     if (sinceVersion !== null && Number.isFinite(sinceVersion) && sinceVersion === settings.sync_version) {
       return new Response(
@@ -76,7 +105,7 @@ export const GET: APIRoute = async (context) => {
           (v.category_id === 'shorts' && (!v.duration || v.duration <= 70)
             ? `https://www.youtube.com/shorts/${ytId}`
             : `https://www.youtube.com/watch?v=${ytId}`),
-        stream_url: `${mediaBase}/videos/${vidFile}`,
+        stream_url: buildStreamUrl(mediaBase, vidFile),
         thumbnail_url: `${origin}/api/assets/thumbs/${thumbFile}`,
         channel_name: v.channel_name || 'YouTube Kids',
         channel_icon_url: v.channel_icon || '',

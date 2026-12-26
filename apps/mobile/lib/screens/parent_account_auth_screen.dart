@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/app_provider.dart';
+import '../utils/app_feedback.dart';
 import '../utils/constants.dart';
 import 'parent_dashboard_screen.dart';
 
@@ -23,6 +24,7 @@ class _ParentAccountAuthScreenState extends State<ParentAccountAuthScreen> {
   final _passwordController = TextEditingController();
   final _serverController = TextEditingController();
 
+  bool _canResetPassword = false;
   bool _isRegistering = false;
   bool _isSubmitting = false;
   bool _showServerField = false;
@@ -34,6 +36,9 @@ class _ParentAccountAuthScreenState extends State<ParentAccountAuthScreen> {
     super.initState();
     final provider = Provider.of<AppProvider>(context, listen: false);
     _serverController.text = provider.vpsUrl;
+    provider.isPasswordResetAvailable().then((available) {
+      if (mounted) setState(() => _canResetPassword = available);
+    });
   }
 
   @override
@@ -43,6 +48,20 @@ class _ParentAccountAuthScreenState extends State<ParentAccountAuthScreen> {
     _passwordController.dispose();
     _serverController.dispose();
     super.dispose();
+  }
+
+  Future<void> _requestPasswordReset() async {
+    final email = _emailController.text.trim();
+    if (!email.contains('@')) {
+      setState(() => _errorMessage = 'Enter your email address above first.');
+      return;
+    }
+    final result = await Provider.of<AppProvider>(context, listen: false).requestPasswordReset(email);
+    if (!mounted) return;
+    setState(() => _errorMessage = result['success'] == true ? null : result['error']?.toString());
+    if (result['success'] == true) {
+      AppFeedback.showSuccess(context, 'If this email has an account, a reset link is on its way.');
+    }
   }
 
   Future<void> _submit() async {
@@ -218,6 +237,14 @@ class _ParentAccountAuthScreenState extends State<ParentAccountAuthScreen> {
                       },
                     ),
 
+                    if (_canResetPassword && !_isRegistering)
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton(
+                          onPressed: _requestPasswordReset,
+                          child: const Text('Forgot password?', style: TextStyle(color: Colors.amberAccent, fontSize: 12)),
+                        ),
+                      ),
                     const SizedBox(height: 8),
                     Align(
                       alignment: Alignment.centerRight,

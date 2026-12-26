@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { hashToken } from '../../../../lib/parentAuth';
-import { checkRateLimit, createRateLimitResponse } from '../../../../lib/rateLimit';
+import { createRateLimitResponse } from '../../../../lib/rateLimit';
+import { hitRateLimit } from '../../../../lib/durableRateLimit';
 import { getCorsHeaders, handleOptions } from '../../../../lib/cors';
 import { bumpFamilySyncVersion, resolveParentContext } from '../../../../lib/familyContext';
 
@@ -15,7 +16,7 @@ export const POST: APIRoute = async (context) => {
   const corsHeaders = getCorsHeaders(context.request, { methods: ['POST', 'OPTIONS'], isStateChanging: true });
 
   // Rate-limit: 10 attempts/minute per IP
-  const rateLimit = checkRateLimit(context.request, 10, 60000, 'device-pair');
+  const rateLimit = await hitRateLimit(context.request, ctx.db, { bucket: 'device-pair', max: 10, windowMs: 60_000 });
   if (!rateLimit.allowed) {
     return createRateLimitResponse();
   }

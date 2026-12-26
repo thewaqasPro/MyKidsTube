@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { getDatabase } from '../../../../lib/db';
-import { checkRateLimit, createRateLimitResponse } from '../../../../lib/rateLimit';
+import { createRateLimitResponse } from '../../../../lib/rateLimit';
+import { hitRateLimit } from '../../../../lib/durableRateLimit';
 import { getCorsHeaders, handleOptions } from '../../../../lib/cors';
 
 function generateSecurePairingCode(): string {
@@ -28,7 +29,8 @@ export const POST: APIRoute = async (context) => {
   const corsHeaders = getCorsHeaders(context.request, { methods: ['POST', 'OPTIONS'], isStateChanging: true });
 
   // Rate-limit: 20 registrations/minute per IP (50 rapid calls trigger 429)
-  const rateLimit = checkRateLimit(context.request, 20, 60000, 'device-register');
+  const db = await getDatabase(context);
+  const rateLimit = await hitRateLimit(context.request, db, { bucket: 'device-register', max: 20, windowMs: 60_000 });
   if (!rateLimit.allowed) {
     return createRateLimitResponse();
   }
@@ -38,7 +40,6 @@ export const POST: APIRoute = async (context) => {
     const rawName = String(body.device_name || 'Kids Tablet');
     const sanitizedName = rawName.replace(/[\x00-\x1F\x7F]/g, '').trim().slice(0, 64) || 'Kids Tablet';
 
-    const db = await getDatabase(context);
     // Fail closed: Never generate or return pairing code when database is down
     if (!db) {
       return new Response(

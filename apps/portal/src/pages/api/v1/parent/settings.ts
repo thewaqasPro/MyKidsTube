@@ -4,6 +4,8 @@ import {
   bumpFamilySyncVersion,
   ensureFamilySettingsRow,
   getFamilySettings,
+  normalizeClockTime,
+  normalizeDailyLimit,
   resolveParentContext,
 } from '../../../../lib/familyContext';
 
@@ -53,11 +55,8 @@ export const PUT: APIRoute = async (context) => {
 
     if (body.daily_limit_minutes !== undefined) {
       // 0 means "Unlimited" in both the app and the Studio
-      const requested = Number(body.daily_limit_minutes);
-      const mins =
-        requested === 0 ? 0 : Math.max(5, Math.min(480, Math.floor(requested || 60)));
       updates.push('daily_limit_minutes = ?');
-      args.push(mins);
+      args.push(normalizeDailyLimit(body.daily_limit_minutes));
     }
 
     if (body.autoplay_enabled !== undefined) {
@@ -103,6 +102,20 @@ export const PUT: APIRoute = async (context) => {
     if (body.player_sidebar_enabled !== undefined) {
       updates.push('player_sidebar_enabled = ?');
       args.push(body.player_sidebar_enabled ? 1 : 0);
+    }
+
+    // Both ends travel together; anything invalid or missing turns bedtime off
+    if (body.bedtime_start !== undefined || body.bedtime_end !== undefined) {
+      const start = normalizeClockTime(body.bedtime_start);
+      const end = normalizeClockTime(body.bedtime_end);
+      const valid = start !== null && end !== null && start !== end;
+      updates.push('bedtime_start = ?', 'bedtime_end = ?');
+      args.push(valid ? start : null, valid ? end : null);
+    }
+
+    if (body.reset_device_pins === true) {
+      updates.push('pin_reset_at = ?');
+      args.push(new Date().toISOString());
     }
 
     if (updates.length > 0) {

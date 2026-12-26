@@ -9,6 +9,7 @@ import 'package:safe_tube/providers/app_provider.dart';
 import 'package:safe_tube/screens/kid_player_screen.dart';
 import 'package:safe_tube/screens/kid_shorts_feed_screen.dart';
 import 'package:safe_tube/services/database_service.dart';
+import 'package:safe_tube/services/parent_pin_service.dart';
 import 'package:safe_tube/services/vps_api_service.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:video_player_platform_interface/video_player_platform_interface.dart';
@@ -22,7 +23,8 @@ class _SyncApi extends Fake implements VpsApiService {
   @override
   void setAuthToken(String? token) {}
   @override
-  Future<Map<String, dynamic>?> fetchCloudSync(String baseUrl, {int? sinceVersion, String? profileId}) async => next;
+  Future<Map<String, dynamic>?> fetchCloudSync(String baseUrl, {int? sinceVersion, String? profileId, String? appVersion}) async =>
+      next;
 }
 
 VideoItem _short(String id) => VideoItem(
@@ -48,6 +50,12 @@ void main() {
 
   AppProvider newProvider() =>
       AppProvider(db: TestFakeDatabaseService(), api: FakeVpsApiService(), downloader: FakeDownloadService());
+
+  void useUpDailyLimit(AppProvider provider) {
+    while (provider.watchBlock == null) {
+      provider.recordPlaybackSecond();
+    }
+  }
 
   Future<void> openFromHome(WidgetTester tester, AppProvider provider, Widget screen) async {
     await tester.pumpWidget(
@@ -90,15 +98,42 @@ void main() {
 
     testWidgets('Reopening the $name after the time limit stays blocked until extended', (tester) async {
       final provider = newProvider();
-      provider.markAutoplaySessionLimitFired();
+      useUpDailyLimit(provider);
       await openFromHome(tester, provider, build());
       expect(find.text("Time's up"), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox());
-      provider.extendOrResetAutoplaySession();
+      await provider.allowMoreTime(const Duration(minutes: 15));
       await openFromHome(tester, provider, build());
       expect(find.text("Time's up"), findsNothing);
       await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('Time running out stops the $name mid-video and more time resumes it', (tester) async {
+      final provider = newProvider();
+      await openFromHome(tester, provider, build());
+      final before = provider.screenTime.playedSeconds;
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      expect(provider.screenTime.playedSeconds, greaterThan(before));
+
+      useUpDailyLimit(provider);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(find.text("Time's up"), findsOneWidget);
+      final stoppedAt = provider.screenTime.playedSeconds;
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      expect(provider.screenTime.playedSeconds, stoppedAt);
+
+      await provider.allowMoreTime(const Duration(minutes: 15));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text("Time's up"), findsNothing);
+      expect(provider.screenTime.playedSeconds, greaterThan(stoppedAt));
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 2));
     });
   });
 
@@ -106,7 +141,7 @@ void main() {
     final provider = newProvider();
     final a = createTestVideo(id: 'a');
     await openFromHome(tester, provider, KidPlayerScreen(video: a, playlist: [a, createTestVideo(id: 'b')]));
-    provider.setSessionStartTimeForTesting(DateTime.now().subtract(const Duration(minutes: 61)));
+    useUpDailyLimit(provider);
 
     // Controls are still visible: swiping has to work through them
     expect(find.byIcon(Icons.pause_rounded), findsOneWidget);
@@ -115,16 +150,6 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(find.text("Time's up"), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
-  });
-
-  test('A new calendar day clears the lock', () {
-    final provider = newProvider()..markAutoplaySessionLimitFired();
-    expect(provider.isWatchLimitLocked, isTrue);
-    provider.startNewSessionIfNewDay();
-    expect(provider.isWatchLimitLocked, isTrue);
-    provider.setSessionStartTimeForTesting(DateTime.now().subtract(const Duration(days: 1)));
-    provider.startNewSessionIfNewDay();
-    expect(provider.isWatchLimitLocked, isFalse);
   });
 
   for (final size in const [Size(360, 640), Size(640, 360)]) {
@@ -207,6 +232,55 @@ void main() {
       await second.syncFromCloud();
       expect(second.isRemotePaused, isFalse);
       expect(await service.getSetting('remote_paused'), 'false');
+
+      // The videos stay, but the device waits for a grown-up, also after a restart
+      expect(second.needsPairing, isTrue);
+      expect(second.allVideos, isNotEmpty);
+      final third = AppProvider(db: service, api: api, downloader: FakeDownloadService());
+      addTearDown(third.dispose);
+      await third.init();
+      expect(third.needsPairing, isTrue);
+      await third.continueWithoutPairing();
+      expect(await service.getSetting('needs_pairing'), 'false');
+    });
+
+    test('Bedtime and rules survive an offline restart', () async {
+      final api = _SyncApi()..next = payload(1, ['cloud_0']);
+      (api.next!['settings'] as Map<String, Object>)
+          .addAll({'daily_limit_minutes': 20, 'bedtime_start': '20:00', 'bedtime_end': '07:00'});
+      final first = AppProvider(db: service, api: api, downloader: FakeDownloadService());
+      await first.init();
+      first.dispose();
+
+      api.next = null; // offline
+      final second = AppProvider(db: service, api: api, downloader: FakeDownloadService());
+      addTearDown(second.dispose);
+      await second.init();
+      expect(second.dailyLimitMinutes, 20);
+      expect((second.bedtimeStart, second.bedtimeEnd), ('20:00', '07:00'));
+      expect(second.allVideos.map((v) => v.id), contains('cloud_0'));
+    });
+
+    test('A PIN reset from the parent applies once, never one from before pairing', () async {
+      final api = _SyncApi()..next = payload(1, ['cloud_0']);
+      void resetAt(int version, String? at) {
+        api.next = payload(version, ['cloud_0']);
+        (api.next!['settings'] as Map)['pin_reset_at'] = at;
+      }
+
+      resetAt(1, '2026-01-01T00:00:00Z');
+      final provider = AppProvider(db: service, api: api, downloader: FakeDownloadService());
+      addTearDown(provider.dispose);
+      await provider.init();
+      expect(await provider.changeParentPin(currentPin: '1234', newPin: '7777'), PinCheck.ok);
+
+      resetAt(2, '2026-01-01T00:00:00Z');
+      await provider.syncFromCloud();
+      expect(await provider.isUsingDefaultPin(), isFalse);
+
+      resetAt(3, '2026-02-01T00:00:00Z');
+      await provider.syncFromCloud();
+      expect(await provider.isUsingDefaultPin(), isTrue);
     });
   });
 }

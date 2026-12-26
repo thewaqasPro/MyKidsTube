@@ -2,7 +2,8 @@ import type { APIRoute } from 'astro';
 import { getAuthenticatedParent } from '../../../../lib/auth';
 import { getDatabase, getVideoById } from '../../../../lib/db';
 import { getR2Bucket } from '../../../../lib/r2';
-import { API_BASE } from '../../../../lib/constants';
+import { resolveMediaBaseUrl } from '../../../../lib/constants';
+import { getEnv } from '../../../../lib/env';
 
 const PLACEHOLDER_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360" fill="none">
   <rect width="640" height="360" fill="#18181b"/>
@@ -16,18 +17,7 @@ const ALLOWED_EXTENSIONS = new Set(['', '.webp', '.jpg', '.jpeg', '.png']);
 const FETCH_TIMEOUT_MS = 5000;
 const MAX_THUMBNAIL_BYTES = 5 * 1024 * 1024; // 5 MB cap
 
-const vpsHostname = (() => {
-  try {
-    return new URL(API_BASE).hostname;
-  } catch {
-    return 'kidsapi.waqas.pro';
-  }
-})();
-
-const ALLOWED_THUMBNAIL_HOSTS = new Set([
-  'i.ytimg.com',
-  vpsHostname,
-]);
+const YOUTUBE_THUMBNAIL_HOST = 'i.ytimg.com';
 
 function createTimeoutSignal(ms: number): AbortSignal {
   if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
@@ -201,17 +191,19 @@ export const GET: APIRoute = async (context) => {
     );
   }
 
-  // 4. Fetch from YouTube or VPS with strict host allowlist, timeout, and max bytes cap
+  // 4. Fetch from YouTube or the optional media server with strict host allowlist, timeout, and max bytes cap
+  const mediaBase = resolveMediaBaseUrl(await getEnv(context));
+  const allowedHosts = new Set([YOUTUBE_THUMBNAIL_HOST, ...(mediaBase ? [new URL(mediaBase).hostname] : [])]);
   const candidateUrls = [
     `https://i.ytimg.com/vi/${baseId}/hqdefault.jpg`,
     `https://i.ytimg.com/vi/${baseId}/maxresdefault.jpg`,
-    `https://kidsapi.waqas.pro/media/thumbs/${filename}`,
+    ...(mediaBase ? [`${mediaBase}/thumbs/${filename}`] : []),
   ];
 
   for (const candidateUrl of candidateUrls) {
     try {
       const parsed = new URL(candidateUrl);
-      if (parsed.protocol !== 'https:' || !ALLOWED_THUMBNAIL_HOSTS.has(parsed.hostname.toLowerCase())) {
+      if (parsed.protocol !== 'https:' || !allowedHosts.has(parsed.hostname.toLowerCase())) {
         continue;
       }
 

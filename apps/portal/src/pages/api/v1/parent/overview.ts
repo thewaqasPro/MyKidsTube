@@ -2,7 +2,7 @@ import type { APIRoute } from 'astro';
 import { getCorsHeaders, handleOptions } from '../../../../lib/cors';
 import { getFamilySettings, resolveParentContext } from '../../../../lib/familyContext';
 import { getDbData, getStudioStats } from '../../../../lib/db';
-import { getYoutubeId, resolveMediaBaseUrl } from '../../../../lib/constants';
+import { buildStreamUrl, getYoutubeId, resolveMediaBaseUrl } from '../../../../lib/constants';
 import { getEnv } from '../../../../lib/env';
 
 export const OPTIONS: APIRoute = async ({ request }) => {
@@ -27,6 +27,7 @@ export const GET: APIRoute = async (context) => {
       ctx.db
         .prepare(
           `SELECT d.id, d.device_name, d.pairing_code, d.status, d.created_at, d.profile_id,
+                  d.last_seen_at, d.app_version,
                   cp.name as profile_name
            FROM devices d
            LEFT JOIN child_profiles cp ON d.profile_id = cp.id
@@ -44,7 +45,7 @@ export const GET: APIRoute = async (context) => {
       return {
         ...v,
         youtube_id: ytId,
-        stream_url: `${mediaBase}/videos/${vidFile}`,
+        stream_url: buildStreamUrl(mediaBase, vidFile),
         thumbnail_url: `${origin}/api/assets/thumbs/${thumbFile}`,
       };
     });

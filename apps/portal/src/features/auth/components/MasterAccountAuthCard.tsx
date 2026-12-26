@@ -15,6 +15,8 @@ interface MasterAccountAuthCardProps {
   handleEmailSignUp: (e: React.FormEvent) => void;
   handlePasskeySignIn: () => void;
   setError: (err: string) => void;
+  /** Left out when the server can't send email. */
+  onForgotPassword?: () => void;
 }
 
 export const MasterAccountAuthCard: React.FC<MasterAccountAuthCardProps> = ({
@@ -31,6 +33,7 @@ export const MasterAccountAuthCard: React.FC<MasterAccountAuthCardProps> = ({
   handleEmailSignUp,
   handlePasskeySignIn,
   setError,
+  onForgotPassword,
 }) => {
   return (
     <div className="w-full">
@@ -115,6 +118,17 @@ export const MasterAccountAuthCard: React.FC<MasterAccountAuthCardProps> = ({
           )}
         </button>
       </form>
+
+      {onForgotPassword && !isRegistering && (
+        <button
+          type="button"
+          onClick={onForgotPassword}
+          disabled={loading}
+          className="mt-4 block w-full text-center text-xs text-sky hover:underline font-bold cursor-pointer"
+        >
+          Forgot password?
+        </button>
+      )}
 
       {/* Toggle Register / Login */}
       <div className="mt-4 text-center">

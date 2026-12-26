@@ -23,6 +23,8 @@ export const GET: APIRoute = async (context) => {
           d.created_at,
           d.profile_id,
           d.family_id,
+          d.last_seen_at,
+          d.app_version,
           cp.name as profile_name,
           CASE WHEN d.auth_token IS NOT NULL THEN 1 ELSE 0 END as has_token
         FROM devices d

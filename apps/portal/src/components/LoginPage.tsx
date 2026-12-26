@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ShieldCheck,
   Lock,
@@ -31,6 +31,29 @@ export const LoginPage: React.FC<LoginPageProps> = ({ redirectTo = '/studio' }) 
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [loading, setLoading] = useState(false);
+  const [canResetPassword, setCanResetPassword] = useState(false);
+
+  useEffect(() => {
+    fetch('/api/v1/health')
+      .then((res) => res.json())
+      .then((health: any) => setCanResetPassword(Boolean(health.password_reset)))
+      .catch(() => {});
+  }, []);
+
+  const handleForgotPassword = async () => {
+    if (!email.trim()) return setError('Enter your email address first.');
+    setError('');
+    setLoading(true);
+    try {
+      const res = await authClient.requestPasswordReset({ email: email.trim(), redirectTo: '/reset-password' });
+      if (res.error) throw new Error(res.error.message);
+      setSuccessMsg('If that email has an account, a reset link is on its way.');
+    } catch (err: any) {
+      setError(err.message || 'Could not send the reset email.');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   // 1. Password Sign In
   const handleEmailSignIn = async (e: React.FormEvent) => {
@@ -130,12 +153,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({ redirectTo = '/studio' }) 
         body: JSON.stringify({ pin: pin.trim() }),
       });
 
-      const data = (await res.json()) as { error?: string };
+      const data = (await res.json()) as { error?: string; must_change_pin?: boolean };
       if (!res.ok) {
         throw new Error(data.error || 'Incorrect Parent PIN');
       }
 
-      window.location.href = redirectTo;
+      window.location.href = data.must_change_pin ? '/studio#settings' : redirectTo;
     } catch (err: any) {
       setError(err.message || 'Incorrect PIN');
       setPin('');
@@ -145,15 +168,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ redirectTo = '/studio' }) 
   };
 
   const handleDigit = (d: string) => {
-    if (pin.length < 4) {
-      const next = pin + d;
-      setPin(next);
-      if (next.length === 4) {
-        setTimeout(() => {
-          handlePinSubmit();
-        }, 80);
-      }
-    }
+    setPin((prev) => (prev.length < 6 ? prev + d : prev));
   };
 
   const handleBackspace = () => {
@@ -193,7 +208,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ redirectTo = '/studio' }) 
         <p className="text-xs text-text-secondary mt-1.5 text-center max-w-[280px] font-medium">
           {authMode === 'account'
             ? 'Sign in to access parental settings, video controls, and playlists'
-            : 'Enter your 4-digit PIN for instant access'}
+            : 'Enter your 4 to 6 digit PIN, then press the arrow'}
         </p>
 
         {/* Auth Mode Toggle Pill */}
@@ -261,6 +276,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ redirectTo = '/studio' }) 
             handleEmailSignUp={handleEmailSignUp}
             handlePasskeySignIn={handlePasskeySignIn}
             setError={setError}
+            onForgotPassword={canResetPassword ? handleForgotPassword : undefined}
           />
         ) : (
           <QuickPinKeypadCard

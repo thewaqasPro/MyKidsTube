@@ -14,6 +14,9 @@ export interface FamilySettingsData {
   remote_lock_message: string;
   multi_profiles_enabled: boolean;
   player_sidebar_enabled: boolean;
+  bedtime_start: string | null;
+  bedtime_end: string | null;
+  pin_reset_at: string | null;
   sync_version: number;
   updated_at: string;
 }
@@ -32,6 +35,7 @@ export interface DeviceAuthContext {
   familyId: string;
   profileId: string;
   deviceName: string;
+  lastSeenAt: string | null;
   user: any;
   db: D1Database;
 }
@@ -73,8 +77,8 @@ export async function ensureFamilyForUser(
   const familyName = displayName ? `${displayName}'s Family` : 'My Family';
 
   await db
-    .prepare('INSERT OR IGNORE INTO families (id, name, parent_pin, owner_user_id, created_at) VALUES (?, ?, ?, ?, ?)')
-    .bind(familyId, familyName, '1234', userId, now)
+    .prepare('INSERT OR IGNORE INTO families (id, name, owner_user_id, created_at) VALUES (?, ?, ?, ?)')
+    .bind(familyId, familyName, userId, now)
     .run();
 
   // Re-read in case of concurrent creation race on unique owner_user_id
@@ -141,9 +145,50 @@ export async function getFamilySettings(db: D1Database, familyId: string): Promi
     remote_lock_message: String(row?.remote_lock_message ?? ''),
     multi_profiles_enabled: Boolean(row?.multi_profiles_enabled ?? 0),
     player_sidebar_enabled: Boolean(row?.player_sidebar_enabled ?? 0),
+    bedtime_start: row?.bedtime_start ?? null,
+    bedtime_end: row?.bedtime_end ?? null,
+    pin_reset_at: row?.pin_reset_at ?? null,
     sync_version: Number(row?.sync_version ?? 1),
     updated_at: String(row?.updated_at ?? new Date().toISOString()),
   };
+}
+
+/** Family settings with the child's own rules applied, in the same shape every app version understands. */
+export async function getEffectiveSettings(
+  db: D1Database,
+  familyId: string,
+  profileId?: string | null
+): Promise<FamilySettingsData> {
+  const settings = await getFamilySettings(db, familyId);
+  if (!profileId) return settings;
+  const child = await db
+    .prepare(
+      'SELECT daily_limit_minutes, bedtime_start, bedtime_end, remote_paused FROM child_profiles WHERE id = ? AND family_id = ?'
+    )
+    .bind(profileId, familyId)
+    .first<any>();
+  if (!child) return settings;
+  if (child.daily_limit_minutes !== null) settings.daily_limit_minutes = Number(child.daily_limit_minutes);
+  if (child.bedtime_start === 'off') {
+    settings.bedtime_start = null;
+    settings.bedtime_end = null;
+  } else if (child.bedtime_start && child.bedtime_end) {
+    settings.bedtime_start = child.bedtime_start;
+    settings.bedtime_end = child.bedtime_end;
+  }
+  settings.remote_paused = settings.remote_paused || Boolean(child.remote_paused);
+  return settings;
+}
+
+/** Validates a daily limit: 0 means unlimited, otherwise 5 to 480 minutes. */
+export function normalizeDailyLimit(value: unknown): number {
+  const requested = Number(value);
+  return requested === 0 ? 0 : Math.max(5, Math.min(480, Math.floor(requested || 60)));
+}
+
+/** "HH:MM" on a 24-hour clock, or null. */
+export function normalizeClockTime(value: unknown): string | null {
+  return typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value) ? value : null;
 }
 
 export async function bumpFamilySyncVersion(db: D1Database, familyId: string): Promise<number> {
@@ -227,7 +272,7 @@ export async function resolveDeviceContext(
   }
 
   const deviceRow: any = await db
-    .prepare('SELECT id, family_id, profile_id, device_name, status FROM devices WHERE id = ? LIMIT 1')
+    .prepare('SELECT id, family_id, profile_id, device_name, status, last_seen_at FROM devices WHERE id = ? LIMIT 1')
     .bind(auth.user.id)
     .first()
     .catch(() => null);
@@ -243,6 +288,7 @@ export async function resolveDeviceContext(
       familyId: String(deviceRow.family_id || 'default_family'),
       profileId: String(deviceRow.profile_id || 'kids_all'),
       deviceName: String(deviceRow.device_name || 'Kids Device'),
+      lastSeenAt: deviceRow.last_seen_at ?? null,
       user: auth.user,
       db,
     },

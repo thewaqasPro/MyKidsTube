@@ -5,19 +5,22 @@
  */
 const ipAttempts = new Map<string, { count: number; resetAt: number }>();
 
+export function getClientIp(request: Request): string {
+  return (
+    request.headers.get('CF-Connecting-IP') ||
+    request.headers.get('x-real-ip') ||
+    request.headers.get('x-forwarded-for')?.split(',')[0].trim() ||
+    'anonymous_client'
+  );
+}
+
 export function checkRateLimit(
   request: Request,
   maxRequests: number = 10,
   windowMs: number = 60000,
   bucket: string = 'default'
 ): { allowed: boolean; remaining: number } {
-  const ip =
-    request.headers.get('CF-Connecting-IP') ||
-    request.headers.get('x-real-ip') ||
-    request.headers.get('x-forwarded-for')?.split(',')[0].trim() ||
-    'anonymous_client';
-
-  const bucketKey = `${bucket}:${ip}`;
+  const bucketKey = `${bucket}:${getClientIp(request)}`;
   const now = Date.now();
 
   // Periodic garbage collection for memory hygiene
@@ -43,9 +46,9 @@ export function checkRateLimit(
   return { allowed: true, remaining: maxRequests - record.count };
 }
 
-export function createRateLimitResponse(): Response {
+export function createRateLimitResponse(message = 'Too many requests. Please try again later.'): Response {
   return new Response(
-    JSON.stringify({ error: 'Too many requests. Please try again later.' }),
+    JSON.stringify({ error: message }),
     {
       status: 429,
       headers: {

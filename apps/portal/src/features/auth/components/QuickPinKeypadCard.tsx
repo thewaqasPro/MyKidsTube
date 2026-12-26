@@ -20,7 +20,7 @@ export const QuickPinKeypadCard: React.FC<QuickPinKeypadCardProps> = ({
     <div className="w-full flex flex-col items-center">
       {/* PIN Display Dots */}
       <div className="flex items-center justify-center gap-3.5 my-4">
-        {[0, 1, 2, 3].map((idx) => {
+        {[0, 1, 2, 3, 4, 5].slice(0, Math.max(4, pin.length)).map((idx) => {
           const hasDigit = pin.length > idx;
           return (
             <div

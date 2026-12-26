@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/child_profile.dart';
 import '../providers/app_provider.dart';
+import '../screens/parent_gate_dialog.dart';
 import '../utils/constants.dart';
 import 'child_avatar.dart';
 
@@ -238,80 +239,9 @@ class KidProfileSwitcherSheet extends StatelessWidget {
     );
   }
 
-  void _promptAddProfile(BuildContext context, AppProvider provider) {
-    final pinController = TextEditingController();
-    showDialog(
-      context: context,
-      builder: (dialogCtx) => AlertDialog(
-        backgroundColor: KidColors.cardDark,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text(
-          'Parent Verification',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 17),
-        ),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Enter your 4-digit Parent PIN to add a child profile:',
-                style: TextStyle(color: KidColors.textMuted, fontSize: 13),
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: pinController,
-                keyboardType: TextInputType.number,
-                obscureText: true,
-                autofocus: true,
-                style: const TextStyle(color: Colors.white, fontSize: 18, letterSpacing: 4),
-                decoration: InputDecoration(
-                  hintText: '••••',
-                  hintStyle: const TextStyle(color: Colors.white24, letterSpacing: 4),
-                  filled: true,
-                  fillColor: KidColors.bgDark,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: KidColors.borderDark),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogCtx).pop(),
-            child: const Text('Cancel', style: TextStyle(color: KidColors.textMuted)),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: KidColors.primary,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () async {
-              final pin = pinController.text.trim();
-              final ok = await provider.verifyParentPin(pin);
-              if (!dialogCtx.mounted) return;
-              if (ok) {
-                Navigator.of(dialogCtx).pop();
-                if (context.mounted) {
-                  _showCreateProfileDialog(context, provider);
-                }
-              } else {
-                ScaffoldMessenger.of(dialogCtx).showSnackBar(
-                  const SnackBar(
-                    content: Text('Incorrect Parent PIN. Default is 1234.'),
-                    backgroundColor: KidColors.red,
-                  ),
-                );
-              }
-            },
-            child: const Text('Verify'),
-          ),
-        ],
-      ),
-    );
+  Future<void> _promptAddProfile(BuildContext context, AppProvider provider) async {
+    final allowed = await ParentGateDialog.showChallenge(context);
+    if (allowed && context.mounted) _showCreateProfileDialog(context, provider);
   }
 
   void _showCreateProfileDialog(BuildContext context, AppProvider provider) {

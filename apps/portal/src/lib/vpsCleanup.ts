@@ -1,4 +1,5 @@
 import { resolveVpsApiUrl } from './constants';
+import { getEnv } from './env';
 
 export interface VpsCleanupResult {
   success: boolean;
@@ -19,8 +20,10 @@ export async function cleanupVpsMedia(ids: string[], context?: any): Promise<Vps
   }
 
   // Retrieve secret strictly from environment bindings
-  const locals = context?.locals as any;
-  const runtimeEnv = locals?.runtime?.env || locals?.cloudflare?.env || locals?.env;
+  const runtimeEnv = await getEnv(context);
+  const vpsBase = resolveVpsApiUrl(runtimeEnv);
+  if (!vpsBase) return { success: true, deleted_count: 0 };
+
   const secret =
     runtimeEnv?.VPS_CLEANUP_SECRET ||
     (typeof process !== 'undefined' ? process.env?.VPS_CLEANUP_SECRET : undefined);
@@ -31,7 +34,7 @@ export async function cleanupVpsMedia(ids: string[], context?: any): Promise<Vps
     throw new Error(errorMsg);
   }
 
-  const vpsUrl = `${resolveVpsApiUrl(runtimeEnv)}/api/storage/cleanup`;
+  const vpsUrl = `${vpsBase}/api/storage/cleanup`;
 
   try {
     const res = await fetch(vpsUrl, {

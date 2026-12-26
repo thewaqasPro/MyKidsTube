@@ -7,7 +7,7 @@ import path from 'node:path';
 
 const BASE_URL = process.env.TEST_BASE_URL || 'http://localhost:4321';
 const DB_RELATIVE = '.wrangler/state/v3/d1/miniflare-D1DatabaseObject/26aba24673b56639dc1c07e8e573f4ed629a7f06d2569a5c07b6c52eec7fb33d.sqlite';
-const SQLITE_DB = fs.existsSync(DB_RELATIVE)
+const SQLITE_DB = process.env.TEST_DB_PATH ? process.env.TEST_DB_PATH : fs.existsSync(DB_RELATIVE)
   ? path.resolve(DB_RELATIVE)
   : path.resolve('apps/portal', DB_RELATIVE);
 
@@ -32,6 +32,8 @@ async function runTests() {
 
   runSql(`INSERT OR REPLACE INTO devices (id, device_name, pairing_code, status, auth_token, created_at) VALUES ('${testDeviceId}', 'Test Tablet', 'AUT-999', 'paired', '${testDevHash}', datetime('now'));`);
   runSql(`INSERT OR REPLACE INTO parent_sessions (token_hash, created_at, expires_at) VALUES ('${testParentHash}', datetime('now'), datetime('now', '+1 day'));`);
+
+  runSql(`INSERT OR IGNORE INTO videos (id, youtube_id, title, category_id, video_file, thumbnail_file, created_at) VALUES ('We2DYPbILP8', 'We2DYPbILP8', 'Catalog fixture', 'cartoons', 'v.mp4', 'We2DYPbILP8.webp', datetime('now'));`);
 
   try {
     // -------------------------------------------------------------
@@ -263,10 +265,10 @@ async function runTests() {
     // 2. Disallowed routes under /api/auth/* are blocked with 404
     {
       const disallowed = [
-        { method: 'POST', path: '/api/auth/reset-password' },
-        { method: 'POST', path: '/api/auth/change-password' },
+        { method: 'POST', path: '/api/auth/update-user' },
+        { method: 'POST', path: '/api/auth/change-email' },
         { method: 'GET', path: '/api/auth/admin' },
-        { method: 'POST', path: '/api/auth/delete-user' },
+        { method: 'POST', path: '/api/auth/set-password' },
       ];
 
       for (const d of disallowed) {
@@ -327,21 +329,8 @@ async function runTests() {
       assert.equal(resBlocked.status, 401, `Unapproved user must be rejected on parent route with 401, got ${resBlocked.status}`);
       console.log('  ✅ Unapproved user session rejected with 401 on parent route (no API access)');
 
-      // 2. Unapproved user cannot promote themselves or anyone else -> 401
-      const resSelfPromote = await fetch(`${BASE_URL}/api/studio/users`, {
-        method: 'POST',
-        headers: {
-          'Origin': BASE_URL,
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${testUnapprovedSessionToken}`,
-        },
-        body: JSON.stringify({ userId: testUnapprovedId, role: 'parent' }),
-      });
-      assert.equal(resSelfPromote.status, 401, `Unapproved user cannot promote anyone, got ${resSelfPromote.status}`);
-      console.log('  ✅ Unapproved user cannot promote users (401 Unauthorized)');
-
-      // 3. Existing parent can promote unapproved user -> 200
-      const resParentPromote = await fetch(`${BASE_URL}/api/studio/users`, {
+      // 2. Nobody can change roles over the API: the route no longer exists, not even for a parent
+      const resPromote = await fetch(`${BASE_URL}/api/studio/users`, {
         method: 'POST',
         headers: {
           'Origin': BASE_URL,
@@ -350,29 +339,10 @@ async function runTests() {
         },
         body: JSON.stringify({ userId: testUnapprovedId, role: 'parent' }),
       });
-      assert.equal(resParentPromote.status, 200, `Parent must be able to promote user, got ${resParentPromote.status}`);
-      const promoteData = await resParentPromote.json();
-      assert.equal(promoteData.success, true);
-      assert.equal(promoteData.user.role, 'parent');
-
-      const promotedRole = execSync(`sqlite3 "${SQLITE_DB}" "SELECT role FROM user WHERE id = '${testUnapprovedId}';"`)
-        .toString()
-        .trim();
-      assert.equal(promotedRole, 'parent', 'User role must now be parent in DB');
-      console.log('  ✅ Existing authenticated parent successfully promoted unapproved user to parent');
-
-      // 4. Promoted user can now access parent route -> 200
-      runSql(`INSERT OR REPLACE INTO categories (id, name) VALUES ('test_cat_r2', 'Test Cat R2'); INSERT OR REPLACE INTO videos (id, title, category_id, video_file, thumbnail_file, created_at) VALUES ('test_dummy_r2', 'Dummy R2', 'test_cat_r2', 'v2.mp4', 'v2.webp', datetime('now'));`);
-      const resNowAllowed = await fetch(`${BASE_URL}/api/studio/videos?ids=test_dummy_r2`, {
-        method: 'DELETE',
-        headers: {
-          'Origin': BASE_URL,
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${testUnapprovedSessionToken}`,
-        },
-      });
-      assert.equal(resNowAllowed.status, 200, `Promoted parent user must get 200, got ${resNowAllowed.status}`);
-      console.log('  ✅ Newly promoted parent user can now access parent routes');
+      assert.equal(resPromote.status, 404, `Role changes must not be possible, got ${resPromote.status}`);
+      const role = execSync(`sqlite3 "${SQLITE_DB}" "SELECT role FROM user WHERE id = '${testUnapprovedId}';"`).toString().trim();
+      assert.equal(role, 'unapproved');
+      console.log('  ✅ Roles cannot be changed over the API');
     } finally {
       runSql(`DELETE FROM session WHERE id = 'sess_unapproved_1';`);
       runSql(`DELETE FROM user WHERE id = '${testUnapprovedId}';`);
@@ -382,11 +352,11 @@ async function runTests() {
     // R2 & R3: Verify No Hardcoded Secrets Committed Anywhere
     // -------------------------------------------------------------
     console.log('\n--- R2 & R3: Testing Secret Literal Elimination ---');
-    const gitGrepAuth = execSync('git grep "kidstube_dev_secret_key_change_in_production_32bytes" || true').toString().trim();
+    const gitGrepAuth = execSync(`git grep "kidstube_dev_secret_key_change_in_production_32bytes" -- ':/' ':(top,exclude)apps/portal/scripts/test-auth-privilege-escalation.mjs' ':(top,exclude)apps/server/test_cleanup_auth.py' || true`).toString().trim();
     assert.equal(gitGrepAuth, '', 'Better Auth secret literal must NOT be in git repo files');
     console.log('  ✅ git grep verified: Better Auth secret literal completely removed');
 
-    const gitGrepCleanup = execSync('git grep "mykidstube_default_secret_2026" || true').toString().trim();
+    const gitGrepCleanup = execSync(`git grep "mykidstube_default_secret_2026" -- ':/' ':(top,exclude)apps/portal/scripts/test-auth-privilege-escalation.mjs' ':(top,exclude)apps/server/test_cleanup_auth.py' || true`).toString().trim();
     assert.equal(gitGrepCleanup, '', 'VPS cleanup secret literal must NOT be in git repo files');
     console.log('  ✅ git grep verified: VPS cleanup secret literal completely removed');
 
@@ -405,6 +375,7 @@ async function runTests() {
 (async () => {
   const { cleanupVpsMedia } = await import('./src/lib/vpsCleanup');
   const assert = (await import('node:assert/strict')).default;
+  process.env.VPS_API_URL = 'https://media.example.test';
   delete process.env.VPS_CLEANUP_SECRET;
   try {
     await cleanupVpsMedia(['test_video'], { locals: { env: {} } });
@@ -452,7 +423,7 @@ async function runTests() {
       });
       assert.equal(res.status, 429, `11th attempt from attacker IP must return 429, got ${res.status}`);
       const body = await res.json();
-      assert.equal(body.error, 'Too many requests. Please try again later.');
+      assert.equal(body.error, 'Too many wrong PINs. Try again in 15 minutes.');
       assert.equal(res.headers.get('retry-after'), '60', 'Expected Retry-After header: 60');
       console.log(`  ✅ 11th attempt from IP ${attackerIp} blocked with 429 Too Many Requests & Retry-After header`);
     }
@@ -611,7 +582,7 @@ async function runTests() {
       console.log('  ✅ Unauthenticated metrics/watch rejected with 401 Unauthorized');
     }
 
-    // 2. Batch metrics with bogus video_ids must return 400 with nothing inserted
+    // 2. Batch metrics with bogus video_ids are acknowledged but never stored
     {
       const res = await fetch(`${BASE_URL}/api/metrics/watch`, {
         method: 'POST',
@@ -626,10 +597,10 @@ async function runTests() {
           ],
         }),
       });
-      assert.equal(res.status, 400, `Batch metrics with bogus video_id must return 400, got ${res.status}`);
+      assert.equal(res.status, 200, `Batch metrics must tolerate removed videos, got ${res.status}`);
       const body = await res.json();
-      assert.equal(body.error, 'bad_request');
-      console.log('  ✅ Batch metrics with bogus video_id rejected with 400 Bad Request');
+      assert.equal(body.skipped_count, 1);
+      console.log('  ✅ Batch metrics with bogus video_id skipped without blocking the batch');
     }
 
     // 3. Batch metrics with valid video_ids succeeds with 200 OK

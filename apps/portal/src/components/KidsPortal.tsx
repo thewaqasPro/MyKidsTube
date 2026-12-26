@@ -5,7 +5,7 @@ import { KidsSidebar, type ChannelItem } from './KidsSidebar';
 import { CategoryPills } from './CategoryPills';
 import { ShortsShelf } from './ShortsShelf';
 import { VideoGrid } from './VideoGrid';
-import { MEDIA_BASE, isVideoShort } from '@/lib/constants';
+import { getChannelIconUrl, isVideoShort } from '@/lib/constants';
 
 interface KidsPortalProps {
   initialVideos: Video[];
@@ -57,7 +57,7 @@ export const KidsPortal: React.FC<KidsPortalProps> = ({
       const chName = v.channel_name || (v.title.includes('•') ? v.title.split('•')[0].trim() : '');
       if (!chName) return;
       
-      const iconUrl = v.channel_icon_url || (v.channel_icon ? (v.channel_icon.startsWith('http') ? v.channel_icon : `${MEDIA_BASE}/thumbs/${v.channel_icon}`) : undefined);
+      const iconUrl = getChannelIconUrl(v) ?? undefined;
       
       const existing = map.get(chName);
       if (existing) {

@@ -298,7 +298,11 @@ class KidEmbedPlayerState extends State<KidEmbedPlayer> {
     _sendPlayCommands();
   }
 
+  bool get isPlaying => !_isPausedOrEnded && !_isLoading && !_hasError;
+
   void pauseVideo() {
+    _playRetryTimer1?.cancel();
+    _playRetryTimer2?.cancel();
     const jsPause = '''
       try {
         if (window.player && typeof window.player.pauseVideo === 'function') {

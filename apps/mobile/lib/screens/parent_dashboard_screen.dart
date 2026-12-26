@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 import '../providers/app_provider.dart';
+import '../utils/app_feedback.dart';
 import '../utils/constants.dart';
 import '../utils/format_utils.dart';
 import 'parent_security_screen.dart';
@@ -15,6 +16,7 @@ import 'kid_home_screen.dart';
 import '../widgets/add_video_sheet.dart';
 import '../widgets/smart_cleanup_sheet.dart';
 import '../widgets/app_update_dialog.dart';
+import '../widgets/family_controls.dart';
 import '../widgets/kid_profile_switcher_sheet.dart';
 
 class ParentDashboardScreen extends StatefulWidget {
@@ -34,7 +36,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
   final List<int> _tabHistory = [];
   bool _isUsingDefaultPin = false;
   bool _isSyncingFreshVideos = false;
-  String _appVersion = '1.6.0';
+  String _appVersion = '';
 
   final List<String> _tabTitles = const [
     'Parent Command Center',
@@ -268,7 +270,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
               const SizedBox(width: 10),
               Expanded(
                 child: _buildMetricTile(
-                  label: 'Local tracking',
+                  label: provider.isParentRemoteMode ? 'All kid devices' : 'This device',
                   value: todayTimeStr,
                   title: "Today's Watch",
                   icon: Icons.timer_rounded,
@@ -775,7 +777,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                   ),
                 ),
                 subtitle: const Text(
-                  'Cloud sync, offline storage, VPS server & updates',
+                  'Cloud sync, offline storage, pairing & updates',
                   style: TextStyle(color: Colors.white54, fontSize: 11.5),
                 ),
                 children: [
@@ -797,8 +799,8 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                   ),
                   const SizedBox(height: 10),
                   _buildSettingsCard(
-                    title: 'VPS Server Connection',
-                    subtitle: 'Optional: connect a private self-hosted Nginx backend',
+                    title: 'Server & Pairing',
+                    subtitle: 'Connect this device to a parent account, or use your own server',
                     icon: Icons.dns_outlined,
                     iconColor: isOnline ? Colors.greenAccent : Colors.white38,
                     badge: isOnline ? 'Online' : 'Optional',
@@ -810,6 +812,16 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                   ),
                   const SizedBox(height: 10),
                   _buildAppUpdateCard(context, provider),
+                  SwitchListTile(
+                    activeThumbColor: Colors.tealAccent,
+                    title: const Text('Send crash reports', style: TextStyle(color: Colors.white, fontSize: 13.5)),
+                    subtitle: const Text(
+                      'Only the error type, place in the code, app version and platform. No names, videos or history.',
+                      style: TextStyle(color: Colors.white54, fontSize: 11.5),
+                    ),
+                    value: provider.crashReportsEnabled,
+                    onChanged: provider.setCrashReportsEnabled,
+                  ),
                 ],
               ),
             ),
@@ -831,7 +843,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'MyKidsTube v$_appVersion',
+                  _appVersion.isEmpty ? 'MyKidsTube' : 'MyKidsTube v$_appVersion',
                   style: const TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 2),
@@ -873,9 +885,12 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
             children: [
               Icon(icon, color: color, size: 18),
               const SizedBox(width: 6),
-              Text(
-                title,
-                style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600),
+              Expanded(
+                child: Text(
+                  title,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600),
+                ),
               ),
             ],
           ),
@@ -1004,41 +1019,27 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Session Watch Limit',
+                        'Daily Watch Limit',
                         style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600),
                       ),
                       SizedBox(height: 2),
                       Text(
-                        'Stop playback when session limit is reached',
+                        'Videos stop when the daily limit is used up',
                         style: TextStyle(color: Colors.white54, fontSize: 12),
                       ),
                     ],
                   ),
                 ),
-                DropdownButton<int>(
-                  value: provider.autoplaySessionLimitMinutes,
-                  dropdownColor: KidColors.cardElevated,
-                  borderRadius: BorderRadius.circular(10),
-                  underline: const SizedBox.shrink(),
-                  icon: const Icon(Icons.arrow_drop_down_rounded, color: Colors.white70),
-                  style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
-                  items: const [
-                    DropdownMenuItem(value: 0, child: Text('Unlimited')),
-                    DropdownMenuItem(value: 15, child: Text('15 min')),
-                    DropdownMenuItem(value: 30, child: Text('30 min')),
-                    DropdownMenuItem(value: 45, child: Text('45 min')),
-                    DropdownMenuItem(value: 60, child: Text('60 min (Default)')),
-                    DropdownMenuItem(value: 90, child: Text('90 min')),
-                    DropdownMenuItem(value: 120, child: Text('120 min')),
-                  ],
-                  onChanged: (val) async {
-                    if (val != null) {
-                      await provider.setAutoplaySessionLimitMinutes(val);
-                    }
+                DailyLimitDropdown(
+                  value: provider.dailyLimitMinutes,
+                  onChanged: (minutes) {
+                    if (minutes != null) provider.setDailyLimitMinutes(minutes);
                   },
                 ),
               ],
             ),
+            const Divider(color: Colors.white10, height: 16),
+            BedtimeTile(provider: provider),
           ],
         ),
       ),
@@ -1327,7 +1328,14 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 10),
+            SyncStatusRow(
+              provider: provider,
+              onSignIn: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => const ParentAccountAuthScreen(openDashboardOnSuccess: false),
+                ),
+              ),
+            ),
             const Divider(color: Colors.white10, height: 1),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
@@ -1341,7 +1349,17 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                 style: TextStyle(color: Colors.white54, fontSize: 11.5),
               ),
               value: provider.isRemotePaused,
-              onChanged: (val) => provider.setRemotePaused(val),
+              onChanged: (val) async {
+                final ok = await provider.setRemotePaused(val);
+                if (!ok && context.mounted) {
+                  AppFeedback.showError(
+                    context,
+                    val
+                        ? 'NOT paused: the kid devices could not be reached. Check your connection.'
+                        : 'Still paused: could not reach the server. Check your connection.',
+                  );
+                }
+              },
             ),
             const Divider(color: Colors.white10, height: 1),
             const SizedBox(height: 10),
@@ -1372,6 +1390,9 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                 final devId = d['id']?.toString() ?? '';
                 final devName = d['device_name']?.toString() ?? 'Kids Device';
                 final profName = d['profile_name']?.toString() ?? 'All Kids';
+                final isPaused = provider.isRemotePaused ||
+                    provider.availableProfiles.any((p) => p.id == d['profile_id'] && p.isPaused);
+                final status = deviceStatus(d, isPaused: isPaused);
                 return Container(
                   margin: const EdgeInsets.only(top: 6),
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -1390,12 +1411,27 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                           children: [
                             Text(devName, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
                             Text('Profile: $profName', style: const TextStyle(color: Colors.white54, fontSize: 11)),
+                            Text(
+                              status,
+                              style: TextStyle(
+                                color: status == 'Active now' ? Colors.greenAccent : Colors.white54,
+                                fontSize: 11,
+                              ),
+                            ),
                           ],
                         ),
                       ),
                       IconButton(
                         tooltip: 'Unpair Device',
-                        onPressed: () => provider.unpairKidDeviceFromParent(devId),
+                        onPressed: () async {
+                          final confirmed = await confirmAction(
+                            context,
+                            title: 'Unpair $devName?',
+                            message: 'Videos on it stay locked until a grown-up pairs it again or unlocks it with the PIN.',
+                            action: 'Unpair',
+                          );
+                          if (confirmed) await provider.unpairKidDeviceFromParent(devId);
+                        },
                         icon: const Icon(Icons.link_off_rounded, color: Colors.redAccent, size: 18),
                       ),
                     ],
@@ -1420,7 +1456,10 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                   ),
                 ],
               ),
+              for (final child in provider.availableProfiles) ChildRuleTile(provider: provider, child: child),
             ],
+            const Divider(color: Colors.white10, height: 12),
+            AccountActions(provider: provider),
           ],
         ),
       ),

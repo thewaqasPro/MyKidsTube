@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 
 interface SecurityPinGateCardProps {
-  pinStatus: { hasCustomPin: boolean; pinLength: number } | null;
+  pinStatus: { hasCustomPin: boolean } | null;
   newPin: string;
   onNewPinChange: (val: string) => void;
   confirmPin: string;
@@ -43,9 +43,9 @@ export const SecurityPinGateCard: React.FC<SecurityPinGateCardProps> = ({
             <KeyRound className="w-6 h-6" />
           </div>
           <div>
-            <h3 className="text-[16px] font-bold text-white">Child Gate & Tablet PIN</h3>
+            <h3 className="text-[16px] font-bold text-white">Studio PIN</h3>
             <p className="text-[12px] text-text-muted">
-              This 4–6 digit numerical PIN secures Studio access and video management on shared family tablets.
+              4 to 6 digits, for opening this Studio without a password. Each phone keeps its own app PIN.
             </p>
           </div>
         </div>
@@ -59,6 +59,13 @@ export const SecurityPinGateCard: React.FC<SecurityPinGateCardProps> = ({
           {pinStatus?.hasCustomPin ? 'Custom PIN Active' : 'Default PIN (1234)'}
         </span>
       </div>
+
+      {pinStatus && !pinStatus.hasCustomPin && (
+        <div className="p-3 rounded-xl text-[12px] flex items-center gap-2 bg-amber-500/10 border border-amber-500/20 text-amber-200">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>Anyone can open this Studio with the default PIN. Choose your own now.</span>
+        </div>
+      )}
 
       <form onSubmit={onUpdatePin} className="p-4 bg-canvas-deep border border-border rounded-xl space-y-4 max-w-lg">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

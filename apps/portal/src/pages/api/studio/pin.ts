@@ -1,9 +1,7 @@
 import type { APIRoute } from 'astro';
-import { getDrizzle } from '../../../db';
-import { adminSettings } from '../../../db/schema/devices';
-import { families } from '../../../db/schema/profiles';
-import { eq } from 'drizzle-orm';
 import { resolveParentContext } from '../../../lib/familyContext';
+import { DEFAULT_PIN, hasCustomPin, setFamilyPin } from '../../../lib/pin';
+import { extractSessionToken, hashToken } from '../../../lib/parentAuth';
 import { getCorsHeaders, handleOptions } from '../../../lib/cors';
 
 export const OPTIONS: APIRoute = async ({ request }) => {
@@ -15,32 +13,10 @@ export const GET: APIRoute = async (context) => {
   if (errorResponse || !ctx) return errorResponse!;
 
   const corsHeaders = getCorsHeaders(context.request, { methods: ['GET', 'POST', 'OPTIONS'], isStateChanging: false });
-  const drizzleDb = getDrizzle(ctx.db);
 
   try {
-    let pinValue = '1234';
-    const familyRow = await drizzleDb
-      .select({ parentPin: families.parentPin })
-      .from(families)
-      .where(eq(families.id, ctx.familyId))
-      .get();
-
-    if (familyRow?.parentPin) {
-      pinValue = familyRow.parentPin;
-    } else if (ctx.familyId === 'default_family') {
-      const row = await drizzleDb
-        .select()
-        .from(adminSettings)
-        .where(eq(adminSettings.key, 'parent_pin'))
-        .get();
-      if (row?.value) pinValue = row.value;
-    }
-
     return new Response(
-      JSON.stringify({
-        hasCustomPin: Boolean(pinValue && pinValue !== '1234'),
-        pinLength: pinValue.length || 4,
-      }),
+      JSON.stringify({ hasCustomPin: await hasCustomPin(ctx.db, ctx.familyId) }),
       { status: 200, headers: { 'Content-Type': 'application/json', ...corsHeaders } }
     );
   } catch (error: any) {
@@ -57,7 +33,6 @@ export const POST: APIRoute = async (context) => {
   if (errorResponse || !ctx) return errorResponse!;
 
   const corsHeaders = getCorsHeaders(context.request, { methods: ['GET', 'POST', 'OPTIONS'], isStateChanging: true });
-  const drizzleDb = getDrizzle(ctx.db);
 
   try {
     const body = (await context.request.json().catch(() => ({}))) as Record<string, unknown>;
@@ -70,24 +45,22 @@ export const POST: APIRoute = async (context) => {
       );
     }
 
-    // Update this family's scoped parent PIN
-    await drizzleDb
-      .update(families)
-      .set({ parentPin: pin })
-      .where(eq(families.id, ctx.familyId));
+    if (pin === DEFAULT_PIN) {
+      return new Response(
+        JSON.stringify({ error: 'Choose a PIN other than 1234.' }),
+        { status: 400, headers: { 'Content-Type': 'application/json', ...corsHeaders } }
+      );
+    }
 
-    // Also sync legacy admin_settings only for default_family quick PIN compatibility
+    await setFamilyPin(ctx.db, ctx.familyId, pin);
+
+    // Anyone else who got in with the old PIN is signed out
     if (ctx.familyId === 'default_family') {
-      await drizzleDb
-        .insert(adminSettings)
-        .values({
-          key: 'parent_pin',
-          value: pin,
-        })
-        .onConflictDoUpdate({
-          target: adminSettings.key,
-          set: { value: pin },
-        });
+      const token = extractSessionToken(context.request);
+      await ctx.db
+        .prepare('DELETE FROM parent_sessions WHERE token_hash != ?')
+        .bind(token ? await hashToken(token) : '')
+        .run();
     }
 
     return new Response(

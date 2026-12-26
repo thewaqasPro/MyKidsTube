@@ -1,7 +1,8 @@
 import type { APIRoute } from 'astro';
 import { getAuth } from '../../../lib/auth';
 import { getEnv } from '../../../lib/env';
-import { checkRateLimit, createRateLimitResponse } from '../../../lib/rateLimit';
+import { hitRateLimit } from '../../../lib/durableRateLimit';
+import { createRateLimitResponse } from '../../../lib/rateLimit';
 import { getCorsHeaders, handleOptions } from '../../../lib/cors';
 
 /**
@@ -18,11 +19,19 @@ const ALLOWED_EXACT_FLOWS = new Set([
   'get-session',
   'session',
   'ok',
+  'list-sessions',
+  'revoke-session',
+  'revoke-other-sessions',
+  'request-password-reset',
+  'reset-password',
+  'change-password',
+  'delete-user',
   'csrf',
 ]);
 
 const ALLOWED_PREFIXES = [
   'passkey/',
+  'reset-password/',
 ];
 
 export const OPTIONS: APIRoute = async ({ request }) => {
@@ -57,20 +66,23 @@ export const ALL: APIRoute = async (context) => {
     );
   }
 
-  // 2. Rate-limit credential endpoints (20 attempts/minute per IP)
-  if (subpath.startsWith('sign-up') || subpath.startsWith('sign-in')) {
-    const rateLimit = checkRateLimit(context.request, 20, 60000, 'auth');
-    if (!rateLimit.allowed) {
-      return createRateLimitResponse();
-    }
-  }
-
   const env = await getEnv(context);
   if (!env?.DB) {
     return new Response(JSON.stringify({ error: 'Database binding missing' }), {
       status: 500,
       headers: { 'Content-Type': 'application/json' },
     });
+  }
+
+  // 2. Rate-limit every endpoint that takes or resets a password
+  const isCredentialFlow = /^(sign-up|sign-in|reset-password|change-password|delete-user)/.test(subpath);
+  if (isCredentialFlow) {
+    const limit = await hitRateLimit(context.request, env.DB, { bucket: 'auth', max: 20, windowMs: 60_000 });
+    if (!limit.allowed) return createRateLimitResponse();
+  }
+  if (subpath === 'request-password-reset') {
+    const limit = await hitRateLimit(context.request, env.DB, { bucket: 'reset', max: 5, windowMs: 60 * 60_000 });
+    if (!limit.allowed) return createRateLimitResponse();
   }
 
   try {

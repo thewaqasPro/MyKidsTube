@@ -17,7 +17,6 @@ export interface StudioDashboardProps {
   initialVideos: Video[];
   initialCategories: Category[];
   initialProfiles: ChildProfile[];
-  initialStats: any;
   currentUser?: {
     id: string;
     name?: string;
@@ -30,11 +29,9 @@ export const StudioDashboard: React.FC<StudioDashboardProps> = ({
   initialVideos = [],
   initialCategories = [],
   initialProfiles = [],
-  initialStats = null,
   currentUser = null,
 }) => {
   const [videos, setVideos] = useState<Video[]>(initialVideos || []);
-  const stats = initialStats;
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'ready' | 'pending'>('all');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
@@ -168,7 +165,7 @@ export const StudioDashboard: React.FC<StudioDashboardProps> = ({
       isOpen: true,
       title: 'Delete Video from Catalog?',
       message: `Are you sure you want to remove "${vid?.title || id}"?`,
-      details: 'This will purge the video entry from Cloudflare D1 and remove cached files.',
+      details: 'It also disappears from paired devices.',
       confirmLabel: 'Delete Video',
       action: async () => {
         setIsDeletingId(id);
@@ -283,7 +280,7 @@ export const StudioDashboard: React.FC<StudioDashboardProps> = ({
 
     if (errors.length === 0) {
       setNotification({
-        message: `Successfully deleted all ${successCount} video(s) from catalog and storage.`,
+        message: `Successfully deleted all ${successCount} video(s) from the catalog.`,
         type: 'success',
       });
       setTimeout(() => setNotification(null), 5000);
@@ -303,7 +300,7 @@ export const StudioDashboard: React.FC<StudioDashboardProps> = ({
       isOpen: true,
       title: `Delete ${count} Selected Videos?`,
       message: `Are you sure you want to remove ${count} videos from the catalog?`,
-      details: 'Each video will be purged one by one from Cloudflare D1 and storage with real-time progress.',
+      details: 'They also disappear from paired devices.',
       confirmLabel: `Delete ${count} Videos`,
       action: async () => {
         setModalConfig((prev) => ({ ...prev, isOpen: false }));
@@ -354,10 +351,6 @@ export const StudioDashboard: React.FC<StudioDashboardProps> = ({
           {activeTab === 'dashboard' && (
             <StudioOverviewTab
               totalVideos={videos.length}
-              readyCount={videos.filter((v) => Boolean(v.file_verified && v.file_verified > 0) || v.status === 'ready').length}
-              pendingCount={videos.filter((v) => !(Boolean(v.file_verified && v.file_verified > 0) || v.status === 'ready')).length}
-              storageUsedBytes={stats?.storage_used_bytes || 0}
-              onExportLinks={() => (window.location.href = '/api/queue/pending?format=txt')}
               onNavigateToVideos={() => handleSelectTab('videos')}
             />
           )}

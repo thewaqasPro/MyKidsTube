@@ -18,6 +18,8 @@ class _ParentAnalyticsScreenState extends State<ParentAnalyticsScreen> {
   bool _isLoading = true;
   bool _isSyncingCloud = false;
   String _selectedProfileId = 'all';
+  String _selectedDeviceId = 'all';
+  bool _hasFailed = false;
   Map<String, dynamic> _analytics = {};
 
   @override
@@ -29,10 +31,13 @@ class _ParentAnalyticsScreenState extends State<ParentAnalyticsScreen> {
   Future<void> _loadAnalytics() async {
     setState(() => _isLoading = true);
     final provider = Provider.of<AppProvider>(context, listen: false);
-    final data = await provider.getWatchAnalytics(profileId: _selectedProfileId);
+    final data = provider.isParentRemoteMode
+        ? await provider.fetchFamilyAnalytics(profileId: _selectedProfileId, deviceId: _selectedDeviceId)
+        : await provider.getWatchAnalytics(profileId: _selectedProfileId);
     if (mounted) {
       setState(() {
-        _analytics = data;
+        _hasFailed = data == null;
+        _analytics = data ?? {};
         _isLoading = false;
       });
     }
@@ -49,7 +54,7 @@ class _ParentAnalyticsScreenState extends State<ParentAnalyticsScreen> {
         final count = res['synced_count'] ?? 0;
         AppFeedback.showSuccess(
           context,
-          count > 0 ? 'Synced $count watch sessions to Cloudflare server!' : 'Everything is already synced!',
+          count > 0 ? 'Sent $count watch sessions.' : 'Everything is already sent.',
         );
       } else {
         AppFeedback.showError(
@@ -114,44 +119,39 @@ class _ParentAnalyticsScreenState extends State<ParentAnalyticsScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // 1. Child Profile Filter Selector Chips (Only when Multi-Profiles enabled)
-                  if (provider.multiProfilesEnabled) ...[
+                  if (provider.multiProfilesEnabled || (provider.isParentRemoteMode && profiles.length > 1)) ...[
                     _buildProfileFilterSelector(profiles),
                     const SizedBox(height: 16),
                   ],
 
-                  // 2. Cloudflare Zero-Quota Notice
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: KidColors.accent.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: KidColors.accent.withValues(alpha: 0.4)),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.speed_rounded, color: KidColors.accent, size: 24),
-                        const SizedBox(width: 12),
-                        const Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Local-First Analytics Active',
-                                style: TextStyle(color: KidColors.accent, fontWeight: FontWeight.w700, fontSize: 13.5),
-                              ),
-                              SizedBox(height: 2),
-                              Text(
-                                'Data is recorded in local device SQLite without network requests. Cloudflare free quota is preserved 100%.',
-                                style: TextStyle(color: Colors.white70, fontSize: 11.5, height: 1.3),
-                              ),
-                            ],
+                  if (provider.isParentRemoteMode && provider.remoteDevices.length > 1) ...[
+                    DropdownButton<String>(
+                      value: _selectedDeviceId,
+                      isExpanded: true,
+                      dropdownColor: KidColors.cardDark,
+                      style: const TextStyle(color: Colors.white, fontSize: 13.5),
+                      items: [
+                        const DropdownMenuItem(value: 'all', child: Text('All devices')),
+                        for (final d in provider.remoteDevices)
+                          DropdownMenuItem(
+                            value: d['id'].toString(),
+                            child: Text(d['device_name']?.toString() ?? 'Kids Device'),
                           ),
-                        ),
                       ],
+                      onChanged: (id) {
+                        setState(() => _selectedDeviceId = id ?? 'all');
+                        _loadAnalytics();
+                      },
                     ),
-                  ),
-
-                  const SizedBox(height: 18),
+                    const SizedBox(height: 12),
+                  ],
+                  if (_hasFailed) ...[
+                    const Text(
+                      'Could not load watch time from the cloud. Check your connection and refresh.',
+                      style: TextStyle(color: KidColors.yellow, fontSize: 13),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
 
                   // 3. Executive KPI Cards (Web Studio Parity)
                   Row(
@@ -210,7 +210,8 @@ class _ParentAnalyticsScreenState extends State<ParentAnalyticsScreen> {
                     const SizedBox(height: 20),
                   ],
 
-                  // 4. Cloud Sync Card
+                  // 4. Only a paired kid device has something to send
+                  if (provider.isDevicePaired && !provider.isParentRemoteMode) ...[
                   Container(
                     padding: const EdgeInsets.all(18),
                     decoration: BoxDecoration(
@@ -229,7 +230,7 @@ class _ParentAnalyticsScreenState extends State<ParentAnalyticsScreen> {
                                 Icon(Icons.cloud_sync_rounded, color: KidColors.primary, size: 20),
                                 SizedBox(width: 8),
                                 Text(
-                                  'Server Synchronization',
+                                  'Sent to the parent phone',
                                   style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700),
                                 ),
                               ],
@@ -244,7 +245,7 @@ class _ParentAnalyticsScreenState extends State<ParentAnalyticsScreen> {
                                 ),
                               ),
                               child: Text(
-                                unsyncedCount > 0 ? '$unsyncedCount UNSYNCED' : 'UP TO DATE',
+                                unsyncedCount > 0 ? '$unsyncedCount WAITING' : 'UP TO DATE',
                                 style: TextStyle(
                                   color: unsyncedCount > 0 ? KidColors.yellow : KidColors.green,
                                   fontSize: 10.5,
@@ -257,8 +258,8 @@ class _ParentAnalyticsScreenState extends State<ParentAnalyticsScreen> {
                         const SizedBox(height: 8),
                         Text(
                           unsyncedCount > 0
-                              ? 'You have $unsyncedCount local watch sessions waiting to sync to your Cloudflare D1 database.'
-                              : 'All watch events are synchronized with your cloud database.',
+                              ? '$unsyncedCount watch sessions are waiting. They are sent automatically every few minutes.'
+                              : 'All watch time has been sent.',
                           style: const TextStyle(color: KidColors.textMuted, fontSize: 12.5),
                         ),
                         const SizedBox(height: 14),
@@ -279,7 +280,7 @@ class _ParentAnalyticsScreenState extends State<ParentAnalyticsScreen> {
                                 ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                                 : const Icon(Icons.cloud_upload_rounded, size: 18),
                             label: Text(
-                              _isSyncingCloud ? 'Syncing in Batch...' : 'Sync to Cloud Server Now',
+                              _isSyncingCloud ? 'Sending...' : 'Send now',
                               style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
                             ),
                           ),
@@ -289,6 +290,7 @@ class _ParentAnalyticsScreenState extends State<ParentAnalyticsScreen> {
                   ),
 
                   const SizedBox(height: 22),
+                  ],
 
                   // 5. 7-Day Screen Time Chart
                   Container(

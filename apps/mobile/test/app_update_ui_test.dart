@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 import 'package:safe_tube/models/app_update_info.dart';
 import 'package:safe_tube/providers/app_provider.dart';
@@ -120,6 +121,13 @@ void main() {
         ),
       );
       provider.setUpdateServiceForTesting(stubService);
+      PackageInfo.setMockInitialValues(
+        appName: 'KidsTube',
+        packageName: 'test',
+        version: '1.4.0',
+        buildNumber: '4',
+        buildSignature: '',
+      );
 
       await tester.pumpWidget(
         ChangeNotifierProvider<AppProvider>.value(
@@ -136,7 +144,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Parent Settings'), findsOneWidget);
-      expect(find.textContaining('MyKidsTube v'), findsOneWidget);
+      expect(find.text('MyKidsTube v1.4.0'), findsOneWidget);
 
       final advancedTile = find.text('Advanced & Self-Hosting');
       await tester.ensureVisible(advancedTile);
@@ -163,6 +171,13 @@ void main() {
         ),
       );
       provider.setUpdateServiceForTesting(stubService);
+      PackageInfo.setMockInitialValues(
+        appName: 'KidsTube',
+        packageName: 'test',
+        version: '1.4.0',
+        buildNumber: '4',
+        buildSignature: '',
+      );
 
       await tester.pumpWidget(
         ChangeNotifierProvider<AppProvider>.value(

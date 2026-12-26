@@ -89,11 +89,62 @@ class _KidHomeScreenState extends State<KidHomeScreen> {
                 ),
               ),
               if (provider.isRemotePaused && !provider.isParentRemoteMode)
-                _buildRemotePausedOverlay(context, provider),
+                _buildRemotePausedOverlay(context, provider)
+              else if (provider.needsPairing)
+                _buildUnpairedOverlay(context, provider),
             ],
           ),
         );
       },
+    );
+  }
+
+  Widget _buildUnpairedOverlay(BuildContext context, AppProvider provider) {
+    return Positioned.fill(
+      child: Container(
+        color: Colors.black.withValues(alpha: 0.94),
+        padding: const EdgeInsets.all(28),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 360),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.link_off_rounded, color: Colors.amberAccent, size: 56),
+                  const SizedBox(height: 18),
+                  const Text(
+                    'This device was disconnected',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'A parent removed it from the family. Ask a grown-up to connect it again.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Colors.white70, fontSize: 14, height: 1.4),
+                  ),
+                  const SizedBox(height: 22),
+                  ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: KidColors.primary,
+                      foregroundColor: Colors.white,
+                    ),
+                    onPressed: () => ParentGateDialog.show(context),
+                    child: const Text('Pair again'),
+                  ),
+                  TextButton(
+                    onPressed: () async {
+                      if (await ParentGateDialog.showChallenge(context)) await provider.continueWithoutPairing();
+                    },
+                    child: const Text('Use without pairing', style: TextStyle(color: Colors.white70)),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 

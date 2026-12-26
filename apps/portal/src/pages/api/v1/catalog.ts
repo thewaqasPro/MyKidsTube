@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { getDatabase, getDbData } from '../../../lib/db';
-import { getYoutubeId, resolveMediaBaseUrl } from '../../../lib/constants';
+import { buildStreamUrl, getYoutubeId, resolveMediaBaseUrl } from '../../../lib/constants';
 import { getCorsHeaders, handleOptions } from '../../../lib/cors';
 import { getEnv } from '../../../lib/env';
 import { getFamilySettings, resolveCatalogViewerContext } from '../../../lib/familyContext';
@@ -44,7 +44,7 @@ export const GET: APIRoute = async (context) => {
           (v.category_id === 'shorts' && (!v.duration || v.duration <= 70)
             ? `https://www.youtube.com/shorts/${ytId}`
             : `https://www.youtube.com/watch?v=${ytId}`),
-        stream_url: `${mediaBase}/videos/${vidFile}`,
+        stream_url: buildStreamUrl(mediaBase, vidFile),
         thumbnail_url: `${origin}/api/assets/thumbs/${thumbFile}`,
         channel_name: v.channel_name || 'YouTube Kids',
         channel_icon_url: v.channel_icon || '',

@@ -12,6 +12,16 @@ import {
   Trash2,
 } from 'lucide-react';
 
+/** Devices report in at most every 5 minutes, so anything within 7 counts as active. */
+function lastSeenLabel(iso?: string | null): string {
+  if (!iso) return 'Not yet';
+  const minutes = Math.floor((Date.now() - new Date(iso).getTime()) / 60_000);
+  if (minutes < 7) return 'Active now';
+  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 48 * 60) return `${Math.floor(minutes / 60)} h ago`;
+  return `${Math.floor(minutes / 1440)} days ago`;
+}
+
 export interface StudioDevicesTabProps {
   devicesList: any[];
   loadingDevices: boolean;
@@ -237,7 +247,7 @@ export const StudioDevicesTab: React.FC<StudioDevicesTabProps> = ({
                             : 'text-amber-400 font-medium'
                         }
                       >
-                        {dev.status === 'paired' ? 'Paired & Active' : 'Pending Authorization'}
+                        {dev.status === 'paired' ? 'Paired' : 'Pending Authorization'}
                       </span>
                     </p>
                   </div>
@@ -264,11 +274,15 @@ export const StudioDevicesTab: React.FC<StudioDevicesTabProps> = ({
                   <span className="text-white font-medium">{dev.profile_name || 'All Kids'}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-text-secondary">Device Token:</span>
-                  <span className="font-mono text-emerald-400">
-                    {dev.has_token ? 'Issued & Secured (SHA-256)' : 'None'}
-                  </span>
+                  <span className="text-text-secondary">Last seen:</span>
+                  <span className="text-white font-medium">{lastSeenLabel(dev.last_seen_at)}</span>
                 </div>
+                {dev.app_version && (
+                  <div className="flex justify-between">
+                    <span className="text-text-secondary">App version:</span>
+                    <span className="text-white font-medium">{dev.app_version}</span>
+                  </div>
+                )}
                 {dev.created_at && (
                   <div className="flex justify-between">
                     <span className="text-text-secondary">Registered:</span>

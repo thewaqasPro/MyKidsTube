@@ -1,6 +1,7 @@
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
 	"name": "mykidstube",
+	"main": "src/worker.ts",
 	"account_id": "e625c672ee355cd19487de814338560a",
 	"compatibility_date": "2026-03-01",
 	"compatibility_flags": [
@@ -20,5 +21,14 @@
 			"binding": "R2",
 			"remote": true
 		}
-	]
+	],
+	"triggers": {
+		"crons": [
+			"17 3 * * *"
+		]
+	},
+	"observability": {
+		"enabled": true,
+		"head_sampling_rate": 0.2
+	}
 }

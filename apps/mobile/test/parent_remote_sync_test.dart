@@ -290,6 +290,7 @@ class _MockSyncVpsApiService extends VpsApiService {
     String baseUrl, {
     int? sinceVersion,
     String? profileId,
+    String? appVersion,
   }) async =>
       nextSyncResponse;
 }
@@ -315,7 +316,7 @@ void main() {
       expect(provider.isParentRemoteMode, isTrue);
       expect(provider.remoteFamilyName, equals("Alice's Family"));
       expect(provider.remoteDevices.length, equals(1));
-      expect(provider.autoplaySessionLimitMinutes, equals(45));
+      expect(provider.dailyLimitMinutes, equals(45));
       expect(await storage.read(key: 'parent_auth_token'), equals('bearer_parent_tok_1'));
 
       // Remote pause & settings push
@@ -389,7 +390,7 @@ void main() {
       expect(provider.cloudSyncVersion, equals(7));
       expect(provider.isRemotePaused, isTrue);
       expect(provider.remoteLockMessage, equals('Bedtime soon!'));
-      expect(provider.autoplaySessionLimitMinutes, equals(30));
+      expect(provider.dailyLimitMinutes, equals(30));
       expect(provider.autoplayEnabled, isFalse);
       expect(provider.skipIntroSeconds, equals(8));
       expect(provider.allVideos.length, equals(1));

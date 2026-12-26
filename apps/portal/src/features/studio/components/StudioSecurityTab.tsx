@@ -8,6 +8,7 @@ import { SecurityPasskeysCard } from './SecurityPasskeysCard';
 import { SecurityPinGateCard } from './SecurityPinGateCard';
 import { SecuritySessionsCard } from './SecuritySessionsCard';
 import { RemoteFamilyControlsCard } from './RemoteFamilyControlsCard';
+import { AccountCard } from './AccountCard';
 
 export interface StudioSecurityTabProps {
   currentUser?: {
@@ -29,7 +30,7 @@ export interface StudioSecurityTabProps {
   onRefreshPasskeys: () => void;
   passkeyNotice: { message: string; type: 'success' | 'error' } | null;
   onDismissPasskeyNotice: () => void;
-  pinStatus: { hasCustomPin: boolean; pinLength: number } | null;
+  pinStatus: { hasCustomPin: boolean } | null;
   newPin: string;
   onNewPinChange: (val: string) => void;
   confirmPin: string;
@@ -88,7 +89,7 @@ export const StudioSecurityTab: React.FC<StudioSecurityTabProps> = ({
         <div>
           <h1 className="text-[22px] font-bold text-white tracking-tight">Parent Security & Access Control</h1>
           <p className="text-[13px] text-text-muted">
-            Manage Master Parent login, Biometric Passkeys (FaceID/TouchID), and 4-digit tablet Child Gate PIN.
+            Manage Master Parent login, Biometric Passkeys (FaceID/TouchID), and your Studio PIN.
           </p>
         </div>
         <button
@@ -141,7 +142,7 @@ export const StudioSecurityTab: React.FC<StudioSecurityTabProps> = ({
               Quick PIN Session Active
             </div>
             <p className="text-[11px] text-amber-200/80 leading-relaxed">
-              You unlocked via 4-digit PIN. To enroll FaceID / TouchID biometric passkeys, please sign up or log in
+              You unlocked with a PIN. To enroll FaceID / TouchID biometric passkeys, please sign up or log in
               with your primary email & password.
             </p>
           </div>
@@ -191,6 +192,8 @@ export const StudioSecurityTab: React.FC<StudioSecurityTabProps> = ({
         onRevokeOtherSessions={onRevokeOtherSessions}
         revokingSessionId={revokingSessionId}
       />
+
+      {currentUser && currentUser.id !== 'legacy_parent' && <AccountCard />}
     </div>
   );
 };

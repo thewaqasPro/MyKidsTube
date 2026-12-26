@@ -11,13 +11,13 @@ import '../providers/app_provider.dart';
 import '../services/infinite_video_queue.dart';
 import '../utils/constants.dart';
 import '../widgets/child_avatar.dart';
+import '../widgets/time_up_overlay.dart';
 import '../widgets/touch_lock_overlay.dart';
 import '../widgets/kid_embed_player.dart';
 import '../widgets/player_action_menu.dart';
 import '../widgets/player_suggestion_drawer.dart';
 import '../widgets/kid_profile_switcher_sheet.dart';
 import 'kid_shorts_feed_screen.dart';
-import 'parent_gate_dialog.dart';
 
 /// Authentic YouTube / YouTube Kids Player Screen
 /// Features 100% full-screen immersive video playback, vertical swipe for infinite next/prev,
@@ -119,8 +119,7 @@ class _KidPlayerScreenState extends State<KidPlayerScreen> {
     _currentVideo = _queue.videoAt(_currentIndex);
 
     // Leaving the player and opening another video must not get around the time limit
-    provider.startNewSessionIfNewDay();
-    if (provider.isWatchLimitLocked) {
+    if (provider.watchBlock != null) {
       _isTimeUp = true;
       _isBlockedBeforePlayback = true;
       return;
@@ -143,6 +142,52 @@ class _KidPlayerScreenState extends State<KidPlayerScreen> {
     });
   }
 
+  /// Nobody watches while the app is in the background.
+  bool get _isAppVisible {
+    final state = WidgetsBinding.instance.lifecycleState;
+    return state == null || state == AppLifecycleState.resumed;
+  }
+
+  bool get _isPlayingNow =>
+      _isAppVisible &&
+      !_hasError &&
+      (_useEmbed ? _embedPlayerKey.currentState?.isPlaying ?? false : _controller?.value.isPlaying ?? false);
+
+  void _pausePlayback() {
+    if (_useEmbed) {
+      final embed = _embedPlayerKey.currentState;
+      if (embed != null && embed.isPlaying) embed.pauseVideo();
+    } else if (_controller?.value.isPlaying ?? false) {
+      _controller?.pause();
+    }
+  }
+
+  void _stopForTimeUp() {
+    _flushWatchSession();
+    _pausePlayback();
+    setState(() {
+      _isLocked = false;
+      _isTimeUp = true;
+    });
+  }
+
+  /// More time was allowed, here or from the parent's phone.
+  void _resumeAfterTimeUp() {
+    setState(() => _isTimeUp = false);
+    if (_isBlockedBeforePlayback) {
+      _isBlockedBeforePlayback = false;
+      _initControllerForVideo(_currentVideo);
+    } else if (_isAutoAdvancing) {
+      // The time ran out right at the end of a video
+      _isAutoAdvancing = false;
+      _playNextVideo();
+    } else if (_useEmbed) {
+      _embedPlayerKey.currentState?.playVideo();
+    } else {
+      _controller?.play();
+    }
+  }
+
   void _startWatchTracker() {
     _watchTrackerTimer?.cancel();
     _watchTrackerTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
@@ -150,16 +195,26 @@ class _KidPlayerScreenState extends State<KidPlayerScreen> {
         timer.cancel();
         return;
       }
-      final isPlaying = (_controller != null && _controller!.value.isInitialized && _controller!.value.isPlaying) ||
-          (_useEmbed && !_hasError && !_isTimeUp);
-      if (isPlaying) {
+      if (_isPlayingNow && !_isTimeUp) {
+        _provider?.recordPlaybackSecond();
         _accumulatedSessionSeconds += 1;
         if (_accumulatedSessionSeconds >= 300) {
           _flushWatchSession();
         }
       }
+      final isBlocked = _provider?.watchBlock != null;
+      if (isBlocked && !_isTimeUp) {
+        _stopForTimeUp();
+      } else if (!isBlocked && _isTimeUp) {
+        _resumeAfterTimeUp();
+      } else if (_isTimeUp) {
+        // An embed that was still loading may start by itself
+        _pausePlayback();
+      }
     });
   }
+
+  AppProvider? _provider;
 
   void _flushWatchSession({bool isAtVideoEnd = false}) {
     if (_accumulatedSessionSeconds > 0) {
@@ -168,18 +223,24 @@ class _KidPlayerScreenState extends State<KidPlayerScreen> {
       final duration = _currentVideo.duration;
       final isSkipped = secs < 10;
       final isCompleted = isAtVideoEnd || (duration > 0 && secs >= (duration * 0.75).round());
-      try {
-        final provider = Provider.of<AppProvider>(context, listen: false);
-        provider.recordWatchSession(
-          videoId: _currentVideo.id,
-          videoTitle: _currentVideo.title,
-          categoryId: _currentVideo.categoryId,
-          secondsWatched: secs,
-          videoDuration: duration,
-          isCompleted: isCompleted,
-          isSkipped: isSkipped,
-        );
-      } catch (_) {}
+      final provider = _provider;
+      if (provider == null) return;
+      final video = _currentVideo;
+      // This also runs while the screen closes, when nothing may rebuild yet
+      scheduleMicrotask(() async {
+        try {
+          await provider.recordWatchSession(
+            videoId: video.id,
+            videoTitle: video.title,
+            categoryId: video.categoryId,
+            secondsWatched: secs,
+            videoDuration: duration,
+            isCompleted: isCompleted,
+            isSkipped: isSkipped,
+          );
+          await provider.uploadWatchEvents();
+        } catch (_) {}
+      });
     }
   }
 
@@ -252,7 +313,7 @@ class _KidPlayerScreenState extends State<KidPlayerScreen> {
           await ctrl.seekTo(Duration(seconds: startSec));
         }
       } catch (_) {}
-      ctrl.play();
+      if (!_isTimeUp) ctrl.play();
 
       if (mounted && _controllerGeneration == gen) {
         setState(() {
@@ -307,15 +368,10 @@ class _KidPlayerScreenState extends State<KidPlayerScreen> {
         _flushWatchSession(isAtVideoEnd: true);
         return;
       }
-      if (provider.isAutoplaySessionLimitReached) {
+      if (provider.watchBlock != null) {
         _isAutoAdvancing = true;
         _flushWatchSession(isAtVideoEnd: true);
-        provider.markAutoplaySessionLimitFired();
-        _controller?.pause();
-        setState(() {
-          _isLocked = false;
-          _isTimeUp = true;
-        });
+        _stopForTimeUp();
         return;
       }
       _isAutoAdvancing = true;
@@ -361,8 +417,7 @@ class _KidPlayerScreenState extends State<KidPlayerScreen> {
 
     // Swiping between videos counts too, not only letting one play to the end
     final provider = context.read<AppProvider>();
-    if (provider.isAutoplaySessionLimitReached) {
-      provider.markAutoplaySessionLimitFired();
+    if (provider.watchBlock != null) {
       _controller?.pause();
       setState(() {
         _useEmbed = false;
@@ -379,16 +434,6 @@ class _KidPlayerScreenState extends State<KidPlayerScreen> {
     final provider = context.read<AppProvider>();
     if (isAutomatic) {
       if (!provider.autoplayEnabled) return;
-      if (provider.isAutoplaySessionLimitReached) {
-        _flushWatchSession(isAtVideoEnd: true);
-        provider.markAutoplaySessionLimitFired();
-        _controller?.pause();
-        setState(() {
-          _isLocked = false;
-          _isTimeUp = true;
-        });
-        return;
-      }
     }
 
     if (_pageController.hasClients) {
@@ -432,14 +477,10 @@ class _KidPlayerScreenState extends State<KidPlayerScreen> {
       _flushWatchSession(isAtVideoEnd: true);
       return;
     }
-    if (provider.isAutoplaySessionLimitReached) {
+    if (provider.watchBlock != null) {
       _isAutoAdvancing = true;
       _flushWatchSession(isAtVideoEnd: true);
-      provider.markAutoplaySessionLimitFired();
-      setState(() {
-        _isLocked = false;
-        _isTimeUp = true;
-      });
+      _stopForTimeUp();
       return;
     }
     _isAutoAdvancing = true;
@@ -591,7 +632,7 @@ class _KidPlayerScreenState extends State<KidPlayerScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final provider = Provider.of<AppProvider>(context, listen: false);
+    final provider = _provider = Provider.of<AppProvider>(context, listen: false);
     _savedOrientationMode = provider.orientationMode;
     if (!_didInitOrientation) {
       _didInitOrientation = true;
@@ -771,11 +812,17 @@ class _KidPlayerScreenState extends State<KidPlayerScreen> {
               ),
 
               // ==========================================
-              // LAYER 4: TIME'S UP OVERLAY (SESSION LIMIT)
+              // LAYER 4: TIME'S UP OVERLAY
               // ==========================================
+              if (provider.isLastMinute && !_isTimeUp) const LastMinutePill(),
               if (_isTimeUp)
                 Positioned.fill(
-                  child: _buildTimeUpOverlay(),
+                  child: TimeUpOverlay(
+                    onBack: () {
+                      if (_isImmersiveLandscape) _exitFullscreen();
+                      Navigator.of(context).pop();
+                    },
+                  ),
                 ),
             ],
           ),
@@ -1017,129 +1064,6 @@ class _KidPlayerScreenState extends State<KidPlayerScreen> {
         ),
       ],
     );
-  }
-
-  Widget _buildTimeUpOverlay() {
-    return Container(
-      color: const Color(0xF20D1A33),
-      child: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-            child: Container(
-              constraints: const BoxConstraints(maxWidth: 420),
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: KidColors.cardDark,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: KidColors.yellow.withValues(alpha: 0.5), width: 1.5),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.4),
-                    blurRadius: 20,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: KidColors.yellow.withValues(alpha: 0.15),
-                      shape: BoxShape.circle,
-                      border: Border.all(color: KidColors.yellow.withValues(alpha: 0.6), width: 2),
-                    ),
-                    child: const Icon(
-                      Icons.timer_off_rounded,
-                      color: KidColors.yellow,
-                      size: 44,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  const Text(
-                    "Time's up",
-                    style: TextStyle(
-                      fontFamily: 'Roboto',
-                      color: Colors.white,
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.3,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  const Text(
-                    "You've reached your watch limit for this session. A grown-up can enter their PIN or solve the challenge to continue.",
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontFamily: 'Roboto',
-                      color: Colors.white70,
-                      fontSize: 13.5,
-                      height: 1.4,
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.white70,
-                          side: const BorderSide(color: KidColors.borderDark),
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                        ),
-                        onPressed: () {
-                          if (_isImmersiveLandscape) {
-                            _exitFullscreen();
-                          }
-                          Navigator.of(context).pop();
-                        },
-                        icon: const Icon(Icons.arrow_back_rounded, size: 18),
-                        label: const Text('Back', style: TextStyle(fontWeight: FontWeight.w600)),
-                      ),
-                      const SizedBox(width: 14),
-                      ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: KidColors.primary,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                        ),
-                        onPressed: _handleContinueFromTimeUp,
-                        icon: const Icon(Icons.lock_open_rounded, size: 18),
-                        label: const Text('Continue', style: TextStyle(fontWeight: FontWeight.w700)),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _handleContinueFromTimeUp() async {
-    final passed = await ParentGateDialog.showChallenge(context);
-    if (!passed || !mounted) return;
-
-    final provider = context.read<AppProvider>();
-    provider.extendOrResetAutoplaySession();
-
-    setState(() {
-      _isTimeUp = false;
-      _isAutoAdvancing = false;
-    });
-
-    if (_isBlockedBeforePlayback) {
-      _isBlockedBeforePlayback = false;
-      _initControllerForVideo(_currentVideo);
-    } else {
-      _playNextVideo();
-    }
   }
 
   Widget _buildPlayerSurface() {

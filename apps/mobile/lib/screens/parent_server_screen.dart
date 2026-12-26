@@ -68,7 +68,7 @@ class _ParentServerScreenState extends State<ParentServerScreen> {
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('VPS URL updated and catalog synced!'),
+          content: Text('Server address updated and catalog synced!'),
           backgroundColor: KidColors.green,
           behavior: SnackBarBehavior.floating,
         ),
@@ -156,7 +156,7 @@ class _ParentServerScreenState extends State<ParentServerScreen> {
           backgroundColor: KidColors.bgDark,
           appBar: AppBar(
             title: const Text(
-              'VPS Server Connection',
+              'Server & Pairing',
               style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
             ),
             backgroundColor: KidColors.bgDark,
@@ -282,7 +282,7 @@ class _ParentServerScreenState extends State<ParentServerScreen> {
                       ),
                       const SizedBox(height: 6),
                       const Text(
-                        'Base URL of your Cloudflare Worker or custom VPS media server.',
+                        'Address of the KidsTube server. Only change it if you run your own.',
                         style: TextStyle(color: KidColors.textMuted, fontSize: 13),
                       ),
                       const SizedBox(height: 18),

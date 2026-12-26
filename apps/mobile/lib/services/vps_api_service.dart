@@ -132,7 +132,89 @@ class VpsApiService {
     } catch (_) {}
   }
 
+  Future<Map<String, dynamic>> _accountRequest(String baseUrl, String path, Map<String, dynamic> body, String failure) async {
+    try {
+      final cleanUrl = _normalizeUrl(baseUrl);
+      final res = await _dio.post(
+        '$cleanUrl/api/auth/$path',
+        data: body,
+        options: _authOptions(Options(headers: {'Origin': cleanUrl})),
+      );
+      return {'success': true, 'token': _extractTokenFromResponse(res)};
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      final msg = data is Map ? (data['message'] ?? data['error']) : null;
+      return {'success': false, 'error': msg?.toString() ?? failure};
+    }
+  }
+
+  Future<Map<String, dynamic>> changePassword(String baseUrl, {required String current, required String next}) =>
+      _accountRequest(
+        baseUrl,
+        'change-password',
+        {'currentPassword': current, 'newPassword': next, 'revokeOtherSessions': true},
+        'Could not change the password. Check your connection.',
+      );
+
+  Future<Map<String, dynamic>> deleteAccount(String baseUrl, String password) =>
+      _accountRequest(baseUrl, 'delete-user', {'password': password}, 'Could not delete the account. Check your connection.');
+
+  Future<Map<String, dynamic>> requestPasswordReset(String baseUrl, String email) => _accountRequest(
+        baseUrl,
+        'request-password-reset',
+        {'email': email.trim(), 'redirectTo': '/reset-password'},
+        'Could not send the reset email. Check your connection.',
+      );
+
+  /// The server only offers password resets when it can send email.
+  Future<bool> isPasswordResetAvailable(String baseUrl) async {
+    try {
+      final res = await _dio.get('${_normalizeUrl(baseUrl)}/api/v1/health');
+      return res.data is Map && res.data['password_reset'] == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   // --- Parent Remote Control APIs ---
+  /// Sends one change and returns the HTTP status, or null when the server can't be reached.
+  Future<int?> sendChange(String baseUrl, String method, String path, Map<String, dynamic> body) async {
+    try {
+      final cleanUrl = _normalizeUrl(baseUrl);
+      final res = await _dio.request(
+        '$cleanUrl$path',
+        data: body,
+        options: _authOptions(Options(method: method, headers: {'Origin': cleanUrl})),
+      );
+      return res.statusCode;
+    } on DioException catch (e) {
+      return e.response?.statusCode;
+    }
+  }
+
+  Future<Map<String, dynamic>?> fetchParentAnalytics(String baseUrl, {String? profileId, String? deviceId}) async {
+    try {
+      final res = await _dio.get(
+        '${_normalizeUrl(baseUrl)}/api/v1/parent/analytics',
+        queryParameters: {
+          if (profileId != null && profileId != 'all') 'profile_id': profileId,
+          if (deviceId != null && deviceId != 'all') 'device_id': deviceId,
+          'tz_offset': DateTime.now().timeZoneOffset.inMinutes,
+        },
+        options: _authOptions(),
+      );
+      return res.data is Map<String, dynamic> ? res.data as Map<String, dynamic> : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> sendCrashReport(String baseUrl, Map<String, dynamic> report) async {
+    try {
+      await _dio.post('${_normalizeUrl(baseUrl)}/api/v1/crash-reports', data: report);
+    } catch (_) {}
+  }
+
   Future<Map<String, dynamic>?> fetchParentOverview(String baseUrl) async {
     try {
       final cleanUrl = _normalizeUrl(baseUrl);
@@ -144,6 +226,8 @@ class VpsApiService {
         return res.data as Map<String, dynamic>;
       }
       return null;
+    } on DioException catch (e) {
+      return e.response?.statusCode == 401 ? {'unauthorized': true} : null;
     } catch (_) {
       return null;
     }
@@ -251,41 +335,19 @@ class VpsApiService {
     }
   }
 
-  Future<bool> batchAddCloudVideos(
-    String baseUrl,
-    List<Map<String, dynamic>> items, {
-    String categoryId = 'cartoons',
-    List<String>? allowedProfileIds,
-  }) async {
-    if (items.isEmpty) return true;
-    try {
-      final cleanUrl = _normalizeUrl(baseUrl);
-      final res = await _dio.post(
-        '$cleanUrl/api/queue/add',
-        data: {
-          'category_id': categoryId,
-          if (allowedProfileIds != null) 'allowed_profile_ids': allowedProfileIds,
-          'items': items,
-        },
-        options: _authOptions(Options(headers: {'Origin': cleanUrl})),
-      );
-      return res.statusCode == 200;
-    } catch (_) {
-      return false;
-    }
-  }
-
   // --- Kid Device Cloud Sync ---
   Future<Map<String, dynamic>?> fetchCloudSync(
     String baseUrl, {
     int? sinceVersion,
     String? profileId,
+    String? appVersion,
   }) async {
     try {
       final cleanUrl = _normalizeUrl(baseUrl);
       final params = <String>[];
       if (sinceVersion != null) params.add('since_version=$sinceVersion');
       if (profileId != null && profileId.isNotEmpty) params.add('profile_id=${Uri.encodeComponent(profileId)}');
+      if (appVersion != null) params.add('app_version=${Uri.encodeComponent(appVersion)}');
       final query = params.isNotEmpty ? '?${params.join('&')}' : '';
 
       final res = await _dio.get(

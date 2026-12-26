@@ -15,9 +15,9 @@ import '../widgets/kid_embed_player.dart';
 import '../widgets/kid_profile_switcher_sheet.dart';
 import '../widgets/player_action_menu.dart';
 import '../widgets/player_suggestion_drawer.dart';
+import '../widgets/time_up_overlay.dart';
 import '../widgets/touch_lock_overlay.dart';
 import 'kid_player_screen.dart';
-import 'parent_gate_dialog.dart';
 
 class KidShortsFeedScreen extends StatefulWidget {
   final List<VideoItem> videos;
@@ -122,9 +122,8 @@ class _KidShortsFeedScreenState extends State<KidShortsFeedScreen> with TickerPr
     _startWatchTracker();
 
     // Leaving the feed and reopening it must not get around the time limit
-    final provider = Provider.of<AppProvider>(context, listen: false);
-    provider.startNewSessionIfNewDay();
-    if (provider.isWatchLimitLocked) {
+    final provider = _provider = Provider.of<AppProvider>(context, listen: false);
+    if (provider.watchBlock != null) {
       _isTimeUp = true;
       _isBlockedBeforePlayback = true;
       return;
@@ -152,6 +151,42 @@ class _KidShortsFeedScreenState extends State<KidShortsFeedScreen> with TickerPr
       !_controllers.containsKey(index) &&
       (_queue.videoAt(index).needsEmbed || _failedIndices.contains(index));
 
+  /// Nobody watches while the app is in the background.
+  bool get _isAppVisible {
+    final state = WidgetsBinding.instance.lifecycleState;
+    return state == null || state == AppLifecycleState.resumed;
+  }
+
+  final Map<int, GlobalKey<KidEmbedPlayerState>> _embedKeys = {};
+
+  bool get _isPlayingNow {
+    if (!_isAppVisible || _isTimeUp) return false;
+    if (_playsAsEmbed(_currentIndex)) return _embedKeys[_currentIndex]?.currentState?.isPlaying ?? false;
+    return _controllers[_currentIndex]?.value.isPlaying ?? false;
+  }
+
+  void _stopForTimeUp() {
+    _flushWatchSession();
+    _pauseAllExcept(null);
+    setState(() {
+      _isLocked = false;
+      _isTimeUp = true; // also takes the embed player off the screen
+    });
+  }
+
+  /// More time was allowed, here or from the parent's phone.
+  void _resumeAfterTimeUp() {
+    setState(() => _isTimeUp = false);
+    if (_isBlockedBeforePlayback) {
+      _isBlockedBeforePlayback = false;
+      _initControllersForWindow(_currentIndex);
+    } else if (_finishedIndex == _currentIndex) {
+      _goToNextShort();
+    } else {
+      _controllers[_currentIndex]?.play();
+    }
+  }
+
   void _startWatchTracker() {
     _watchTrackerTimer?.cancel();
     _watchTrackerTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
@@ -159,17 +194,23 @@ class _KidShortsFeedScreenState extends State<KidShortsFeedScreen> with TickerPr
         timer.cancel();
         return;
       }
-      final ctrl = _controllers[_currentIndex];
-      final isPlaying = !_isTimeUp &&
-          ((ctrl != null && ctrl.value.isInitialized && ctrl.value.isPlaying) || _playsAsEmbed(_currentIndex));
-      if (isPlaying) {
+      if (_isPlayingNow) {
+        _provider?.recordPlaybackSecond();
         _accumulatedSessionSeconds += 1;
         if (_accumulatedSessionSeconds >= 300) {
           _flushWatchSession();
         }
       }
+      final isBlocked = _provider?.watchBlock != null;
+      if (isBlocked && !_isTimeUp) {
+        _stopForTimeUp();
+      } else if (!isBlocked && _isTimeUp) {
+        _resumeAfterTimeUp();
+      }
     });
   }
+
+  AppProvider? _provider;
 
   void _flushWatchSession({bool isAtVideoEnd = false}) {
     if (_accumulatedSessionSeconds > 0 && _queue.pool.isNotEmpty) {
@@ -179,18 +220,24 @@ class _KidShortsFeedScreenState extends State<KidShortsFeedScreen> with TickerPr
       final duration = currentVideo.duration;
       final isSkipped = secs < 10;
       final isCompleted = isAtVideoEnd || (duration > 0 && secs >= (duration * 0.75).round());
-      try {
-        final provider = Provider.of<AppProvider>(context, listen: false);
-        provider.recordWatchSession(
-          videoId: currentVideo.id,
-          videoTitle: currentVideo.title,
-          categoryId: currentVideo.categoryId,
-          secondsWatched: secs,
-          videoDuration: duration,
-          isCompleted: isCompleted,
-          isSkipped: isSkipped,
-        );
-      } catch (_) {}
+      final provider = _provider;
+      if (provider == null) return;
+      final video = currentVideo;
+      // This also runs while the screen closes, when nothing may rebuild yet
+      scheduleMicrotask(() async {
+        try {
+          await provider.recordWatchSession(
+            videoId: video.id,
+            videoTitle: video.title,
+            categoryId: video.categoryId,
+            secondsWatched: secs,
+            videoDuration: duration,
+            isCompleted: isCompleted,
+            isSkipped: isSkipped,
+          );
+          await provider.uploadWatchEvents();
+        } catch (_) {}
+      });
     }
   }
 
@@ -235,8 +282,7 @@ class _KidShortsFeedScreenState extends State<KidShortsFeedScreen> with TickerPr
 
     // Swiping between shorts counts too, not only letting one play to the end
     final provider = Provider.of<AppProvider>(context, listen: false);
-    if (provider.isAutoplaySessionLimitReached) {
-      provider.markAutoplaySessionLimitFired();
+    if (provider.watchBlock != null) {
       _pauseAllExcept(null);
       setState(() {
         _isTimeUp = true;
@@ -266,14 +312,8 @@ class _KidShortsFeedScreenState extends State<KidShortsFeedScreen> with TickerPr
       return;
     }
 
-    if (provider.isAutoplaySessionLimitReached) {
-      provider.markAutoplaySessionLimitFired();
-      final ctrl = _controllers[index];
-      ctrl?.pause();
-      setState(() {
-        _isLocked = false;
-        _isTimeUp = true;
-      });
+    if (provider.watchBlock != null) {
+      _stopForTimeUp();
       return;
     }
 
@@ -416,7 +456,7 @@ class _KidShortsFeedScreenState extends State<KidShortsFeedScreen> with TickerPr
         }
       });
 
-      if (autoPlay && index == _currentIndex) {
+      if (autoPlay && index == _currentIndex && !_isTimeUp) {
         ctrl.play();
       }
 
@@ -602,10 +642,11 @@ class _KidShortsFeedScreenState extends State<KidShortsFeedScreen> with TickerPr
                 onUnlock: () => setState(() => _isLocked = false),
               ),
 
-              // 6. Time's Up Overlay (Session Limit)
+              // 6. Time's Up Overlay
+              if (provider.isLastMinute && !_isTimeUp) const LastMinutePill(),
               if (_isTimeUp)
                 Positioned.fill(
-                  child: _buildTimeUpOverlay(),
+                  child: TimeUpOverlay(onBack: () => Navigator.of(context).pop()),
                 ),
             ],
           ),
@@ -663,123 +704,6 @@ class _KidShortsFeedScreenState extends State<KidShortsFeedScreen> with TickerPr
     ];
   }
 
-  Widget _buildTimeUpOverlay() {
-    return Container(
-      color: const Color(0xF20D1A33),
-      child: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-            child: Container(
-              constraints: const BoxConstraints(maxWidth: 420),
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: KidColors.cardDark,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: KidColors.yellow.withValues(alpha: 0.5), width: 1.5),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.4),
-                    blurRadius: 20,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: KidColors.yellow.withValues(alpha: 0.15),
-                      shape: BoxShape.circle,
-                      border: Border.all(color: KidColors.yellow.withValues(alpha: 0.6), width: 2),
-                    ),
-                    child: const Icon(
-                      Icons.timer_off_rounded,
-                      color: KidColors.yellow,
-                      size: 44,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  const Text(
-                    "Time's up",
-                    style: TextStyle(
-                      fontFamily: 'Roboto',
-                      color: Colors.white,
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.3,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  const Text(
-                    "You've reached your watch limit for this session. A grown-up can enter their PIN or solve the challenge to continue.",
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontFamily: 'Roboto',
-                      color: Colors.white70,
-                      fontSize: 13.5,
-                      height: 1.4,
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.white70,
-                          side: const BorderSide(color: KidColors.borderDark),
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                        ),
-                        onPressed: () => Navigator.of(context).pop(),
-                        icon: const Icon(Icons.arrow_back_rounded, size: 18),
-                        label: const Text('Back', style: TextStyle(fontWeight: FontWeight.w600)),
-                      ),
-                      const SizedBox(width: 14),
-                      ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: KidColors.primary,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                        ),
-                        onPressed: _handleContinueFromTimeUp,
-                        icon: const Icon(Icons.lock_open_rounded, size: 18),
-                        label: const Text('Continue', style: TextStyle(fontWeight: FontWeight.w700)),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _handleContinueFromTimeUp() async {
-    final passed = await ParentGateDialog.showChallenge(context);
-    if (!passed || !mounted) return;
-
-    final provider = Provider.of<AppProvider>(context, listen: false);
-    provider.extendOrResetAutoplaySession();
-
-    setState(() {
-      _isTimeUp = false;
-    });
-
-    if (_isBlockedBeforePlayback) {
-      _isBlockedBeforePlayback = false;
-      _initControllersForWindow(_currentIndex);
-    } else {
-      _goToNextShort();
-    }
-  }
-
   Widget _buildVideoPage(int index) {
     final video = _queue.videoAt(index);
     final ctrl = _controllers[index];
@@ -828,7 +752,7 @@ class _KidShortsFeedScreenState extends State<KidShortsFeedScreen> with TickerPr
                       ))
                 : (isEmbed
                     ? KidEmbedPlayer(
-                        key: ValueKey('short_${video.id}_${video.effectiveYoutubeId}'),
+                        key: _embedKeys.putIfAbsent(index, GlobalKey<KidEmbedPlayerState>.new),
                         youtubeId: video.effectiveYoutubeId,
                         autoPlay: isCurrent,
                         isMuted: _isMuted,

@@ -1,7 +1,7 @@
 ---
 import '../../styles/global.css';
 import { StudioDashboard } from '../../components/StudioDashboard';
-import { getDatabase, getDbData, getStudioStats } from '../../lib/db';
+import { getDatabase, getDbData } from '../../lib/db';
 import { getAuthenticatedParent } from '../../lib/auth';
 import { ensureFamilyForUser } from '../../lib/familyContext';
 
@@ -14,7 +14,6 @@ if (!auth || auth.user?.role !== 'parent') {
 const db = await getDatabase(Astro);
 const familyId = db ? await ensureFamilyForUser(db, String(auth.user.id), auth.user.name) : 'default_family';
 const data = await getDbData(Astro, undefined, familyId);
-const stats = await getStudioStats(Astro, familyId);
 ---
 
 <!doctype html>
@@ -25,7 +24,7 @@ const stats = await getStudioStats(Astro, familyId);
     <title>Parent Studio • MyKidsTube Command Center</title>
     <meta
       name="description"
-      content="Parental administration dashboard for MyKidsTube. Monitor watch time, optimize videos with HandBrake, and manage child catalogs."
+      content="Parental administration dashboard for MyKidsTube. Monitor watch time and manage child catalogs."
     />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -41,7 +40,6 @@ const stats = await getStudioStats(Astro, familyId);
       initialVideos={data.videos}
       initialCategories={data.categories}
       initialProfiles={data.profiles}
-      initialStats={stats}
       currentUser={auth.user}
     />
   </body>

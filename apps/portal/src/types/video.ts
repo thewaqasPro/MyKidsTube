@@ -34,4 +34,8 @@ export interface ChildProfile {
   name: string;
   avatar_icon?: string;
   age_bracket?: string;
+  daily_limit_minutes?: number | null;
+  bedtime_start?: string | null;
+  bedtime_end?: string | null;
+  remote_paused?: boolean;
 }

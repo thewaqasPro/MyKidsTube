@@ -276,7 +276,7 @@ void main() {
       await tester.tap(find.text('Advanced & Self-Hosting'));
       await tester.pumpAndSettle();
       expect(find.text('Device Storage & Media'), findsOneWidget);
-      expect(find.text('VPS Server Connection'), findsOneWidget);
+      expect(find.text('Server & Pairing'), findsOneWidget);
     });
 
     testWidgets('ParentSecurityScreen renders Mandatory PIN Setup banner when isForceChange is true', (tester) async {

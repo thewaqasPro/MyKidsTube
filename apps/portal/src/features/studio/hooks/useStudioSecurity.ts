@@ -13,7 +13,7 @@ export function useStudioSecurity() {
   const [loadingSessions, setLoadingSessions] = useState(false);
   const [revokingSessionId, setRevokingSessionId] = useState<string | null>(null);
 
-  const [pinStatus, setPinStatus] = useState<{ hasCustomPin: boolean; pinLength: number } | null>(null);
+  const [pinStatus, setPinStatus] = useState<{ hasCustomPin: boolean } | null>(null);
   const [newPin, setNewPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
   const [showPin, setShowPin] = useState(false);
@@ -134,7 +134,8 @@ export function useStudioSecurity() {
     try {
       await authClient.signOut();
     } catch {}
-    document.cookie = 'kidstube_parent_session=; Path=/; Expires=Thu, 01 Jan 1970 00:00:01 GMT;';
+    // The PIN session cookie is HttpOnly, so only the server can clear it
+    await fetch('/api/auth/logout', { method: 'POST' }).catch(() => null);
     window.location.href = '/login';
   };
 

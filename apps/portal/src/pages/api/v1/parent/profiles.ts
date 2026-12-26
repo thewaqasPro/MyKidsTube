@@ -1,9 +1,14 @@
 import type { APIRoute } from 'astro';
 import { getCorsHeaders, handleOptions } from '../../../../lib/cors';
-import { bumpFamilySyncVersion, resolveParentContext } from '../../../../lib/familyContext';
+import {
+  bumpFamilySyncVersion,
+  normalizeClockTime,
+  normalizeDailyLimit,
+  resolveParentContext,
+} from '../../../../lib/familyContext';
 
 export const OPTIONS: APIRoute = async ({ request }) => {
-  return handleOptions(request, ['GET', 'POST', 'DELETE', 'OPTIONS']);
+  return handleOptions(request, ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS']);
 };
 
 export const GET: APIRoute = async (context) => {
@@ -11,13 +16,13 @@ export const GET: APIRoute = async (context) => {
   if (errorResponse || !ctx) return errorResponse!;
 
   const corsHeaders = getCorsHeaders(context.request, {
-    methods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
+    methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
     isStateChanging: false,
   });
 
   try {
     const res: any = await ctx.db
-      .prepare('SELECT id, family_id, name, avatar_icon, age_bracket, created_at FROM child_profiles WHERE family_id = ? ORDER BY created_at ASC')
+      .prepare('SELECT id, family_id, name, avatar_icon, age_bracket, daily_limit_minutes, bedtime_start, bedtime_end, remote_paused, created_at FROM child_profiles WHERE family_id = ? ORDER BY created_at ASC')
       .bind(ctx.familyId)
       .all();
 
@@ -39,7 +44,7 @@ export const POST: APIRoute = async (context) => {
   if (errorResponse || !ctx) return errorResponse!;
 
   const corsHeaders = getCorsHeaders(context.request, {
-    methods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
+    methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
     isStateChanging: true,
   });
 
@@ -112,12 +117,64 @@ export const POST: APIRoute = async (context) => {
   }
 };
 
+/** Sets one child's own rules. `null` goes back to the family rule. */
+export const PATCH: APIRoute = async (context) => {
+  const { ctx, errorResponse } = await resolveParentContext(context);
+  if (errorResponse || !ctx) return errorResponse!;
+
+  const headers = {
+    'Content-Type': 'application/json',
+    ...getCorsHeaders(context.request, {
+      methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+      isStateChanging: true,
+    }),
+  };
+
+  try {
+    const body = (await context.request.json().catch(() => ({}))) as Record<string, unknown>;
+    const updates: string[] = [];
+    const args: unknown[] = [];
+
+    if (body.daily_limit_minutes !== undefined) {
+      updates.push('daily_limit_minutes = ?');
+      args.push(body.daily_limit_minutes === null ? null : normalizeDailyLimit(body.daily_limit_minutes));
+    }
+    if (body.bedtime_start !== undefined) {
+      const start = normalizeClockTime(body.bedtime_start);
+      const end = normalizeClockTime(body.bedtime_end);
+      const valid = start !== null && end !== null && start !== end;
+      updates.push('bedtime_start = ?', 'bedtime_end = ?');
+      args.push(body.bedtime_start === 'off' ? 'off' : valid ? start : null, valid ? end : null);
+    }
+    if (body.remote_paused !== undefined) {
+      updates.push('remote_paused = ?');
+      args.push(body.remote_paused ? 1 : 0);
+    }
+    if (!body.id || updates.length === 0) {
+      return new Response(JSON.stringify({ error: 'id and at least one rule are required' }), { status: 400, headers });
+    }
+
+    const res = await ctx.db
+      .prepare(`UPDATE child_profiles SET ${updates.join(', ')} WHERE id = ? AND family_id = ?`)
+      .bind(...args, String(body.id), ctx.familyId)
+      .run();
+    if (res.meta.changes === 0) {
+      return new Response(JSON.stringify({ error: 'Profile not found in your family' }), { status: 404, headers });
+    }
+    const syncVersion = await bumpFamilySyncVersion(ctx.db, ctx.familyId);
+    return new Response(JSON.stringify({ success: true, sync_version: syncVersion }), { status: 200, headers });
+  } catch (error) {
+    console.error('v1/parent/profiles PATCH error:', error);
+    return new Response(JSON.stringify({ error: 'internal_error' }), { status: 500, headers });
+  }
+};
+
 export const DELETE: APIRoute = async (context) => {
   const { ctx, errorResponse } = await resolveParentContext(context);
   if (errorResponse || !ctx) return errorResponse!;
 
   const corsHeaders = getCorsHeaders(context.request, {
-    methods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
+    methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
     isStateChanging: true,
   });
 

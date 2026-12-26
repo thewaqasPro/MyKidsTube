@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """MyKidsTube GitHub Release Script.
 
-Automates version bumping (version.json, pubspec.yaml, fallback version),
+Automates version bumping (version.json, pubspec.yaml),
 pre-flight checks (Flutter analyze/test + Portal typecheck/build),
-split-ABI Android APK builds, git commit/tag/push, and GitHub Release publishing.
+split-ABI Android APK builds, and publishing.
+
+Installed apps read version.json from the main branch, so main is pushed last: only after the
+GitHub Release with its APKs exists. Any failure before that leaves users untouched.
 
 Usage:
   python3 scripts/release.py 1.5.0
@@ -31,7 +34,6 @@ MOBILE_DIR = ROOT_DIR / "apps" / "mobile"
 PORTAL_DIR = ROOT_DIR / "apps" / "portal"
 VERSION_JSON = ROOT_DIR / "version.json"
 PUBSPEC_YAML = MOBILE_DIR / "pubspec.yaml"
-DASHBOARD_DART = MOBILE_DIR / "lib" / "screens" / "parent_dashboard_screen.dart"
 APK_OUT_DIR = MOBILE_DIR / "build" / "app" / "outputs" / "flutter-apk"
 
 
@@ -108,16 +110,6 @@ def bump_versions(version: str, version_code: int, title: str, notes: str, apk_u
         sys.exit("ERROR: Failed to update version in apps/mobile/pubspec.yaml")
     PUBSPEC_YAML.write_text(new_pubspec, encoding="utf-8")
 
-    if DASHBOARD_DART.exists():
-        dash_text = DASHBOARD_DART.read_text(encoding="utf-8")
-        new_dash, _ = re.subn(
-            r"String _appVersion = '[^']+';",
-            f"String _appVersion = '{version}';",
-            dash_text,
-            count=1,
-        )
-        DASHBOARD_DART.write_text(new_dash, encoding="utf-8")
-
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Launch a new MyKidsTube version on GitHub.")
@@ -126,7 +118,6 @@ def main() -> None:
     parser.add_argument("--title", default="", help="Release title suffix (prefixed with 'MyKidsTube vX.Y.Z — ')")
     parser.add_argument("--notes", default="", help="Release notes markdown (auto-generated from git log if omitted)")
     parser.add_argument("--skip-tests", action="store_true", help="Skip Flutter and Portal checks")
-    parser.add_argument("--skip-apk", action="store_true", help="Skip building Android release APKs")
     parser.add_argument("--dry-run", action="store_true", help="Preview plan without modifying files or pushing")
     args = parser.parse_args()
 
@@ -160,7 +151,7 @@ def main() -> None:
     print(f"Git Tag:    {tag} (previous: {last_tag or 'none'})")
     print(f"Title:      {release_title}")
     print(f"APK URL:    {apk_url}")
-    print(f"Skip Tests: {args.skip_tests} | Skip APK: {args.skip_apk} | Dry Run: {args.dry_run}")
+    print(f"Skip Tests: {args.skip_tests} | Dry Run: {args.dry_run}")
     print("-" * 60)
     print(release_notes)
     print("-" * 60)
@@ -169,57 +160,44 @@ def main() -> None:
         print("==> Dry run enabled — no files modified, no build or push executed.")
         return
 
+    branch = run(["git", "rev-parse", "--abbrev-ref", "HEAD"], capture=True).stdout.strip()
+    if branch != "main":
+        sys.exit(f"ERROR: Releases are made from main (currently on {branch}). Merge first.")
+    if run(["git", "status", "--porcelain"], capture=True).stdout.strip():
+        sys.exit("ERROR: Uncommitted changes. Commit or stash them first.")
+    gh_path = shutil.which("gh")
+    if not gh_path or subprocess.run([gh_path, "auth", "status"], capture_output=True).returncode != 0:
+        sys.exit("ERROR: GitHub CLI is missing or signed out. Run: brew install gh && gh auth login")
+
     if not args.skip_tests:
         run(["flutter", "analyze", "--no-fatal-infos"], cwd=MOBILE_DIR)
         run(["flutter", "test"], cwd=MOBILE_DIR)
         run(["pnpm", "typecheck"], cwd=PORTAL_DIR)
+        run(["pnpm", "test"], cwd=PORTAL_DIR)
         run(["pnpm", "build"], cwd=PORTAL_DIR)
 
-    print("==> Updating version.json, apps/mobile/pubspec.yaml, and fallback version...")
+    print("==> Updating version.json and apps/mobile/pubspec.yaml...")
     bump_versions(version, version_code, release_title, release_notes, apk_url, page_url)
 
-    apk_files: list[str] = []
-    if not args.skip_apk:
-        stale_universal = APK_OUT_DIR / "app-release.apk"
-        if stale_universal.exists():
-            print(f"==> Removing stale universal APK: {stale_universal.name}")
-            stale_universal.unlink()
-        run(["flutter", "build", "apk", "--release", "--split-per-abi"], cwd=MOBILE_DIR)
-        apk_files = sorted(glob.glob(str(APK_OUT_DIR / "app-*-release.apk")))
-        if not apk_files:
-            sys.exit(f"ERROR: No release APKs found in {APK_OUT_DIR}")
+    for stale in glob.glob(str(APK_OUT_DIR / "app-*release.apk")):
+        Path(stale).unlink()
+    run(["flutter", "build", "apk", "--release", "--split-per-abi"], cwd=MOBILE_DIR)
+    apk_files = sorted(glob.glob(str(APK_OUT_DIR / "app-*-release.apk")))
+    if not any(apk.endswith("app-arm64-v8a-release.apk") for apk in apk_files):
+        sys.exit(f"ERROR: The arm64 APK that version.json points to is missing in {APK_OUT_DIR}")
 
-    branch = run(["git", "rev-parse", "--abbrev-ref", "HEAD"], capture=True).stdout.strip()
-    run(["git", "add", "-A"])
-    diff_check = subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=str(ROOT_DIR))
-    if diff_check.returncode != 0:
+    run(["git", "add", str(VERSION_JSON), str(PUBSPEC_YAML)])
+    if subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=str(ROOT_DIR)).returncode != 0:
         run(["git", "commit", "-m", f"chore(release): release {tag} (+{version_code})"])
-
     run(["git", "tag", "-a", tag, "-m", release_title])
-    run(["git", "push", "origin", branch])
     run(["git", "push", "origin", tag])
-
-    gh_path = shutil.which("gh")
-    gh_authed = False
-    if gh_path:
-        gh_authed = subprocess.run([gh_path, "auth", "status"], capture_output=True).returncode == 0
-
-    if gh_path and gh_authed:
-        cmd = [gh_path, "release", "create", tag, *apk_files, "--title", release_title, "--notes", release_notes]
-        run(cmd)
-        print(f"==> Release published: https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/tag/{tag}")
-    else:
-        print("\n" + "=" * 60)
-        print(f"Tag {tag} pushed to GitHub!")
-        print("=" * 60)
-        print("Install & authenticate GitHub CLI for 1-command publishing next time:")
-        print("  brew install gh && gh auth login")
-        print(f"  gh release create {tag} {' '.join(apk_files)} --title \"{release_title}\" --notes \"{release_notes}\"")
-        print("\nOr finish publishing in your browser:")
-        print(f"  https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/new?tag={tag}")
-        for apk in apk_files:
-            print(f"  Attach APK: {apk}")
-        print("=" * 60)
+    run([
+        gh_path, "release", "create", tag, *apk_files,
+        "--verify-tag", "--title", release_title, "--notes", release_notes,
+    ])
+    # From here on installed apps offer the update
+    run(["git", "push", "origin", branch])
+    print(f"==> Release published: https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/tag/{tag}")
 
 
 if __name__ == "__main__":

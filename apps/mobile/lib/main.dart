@@ -4,10 +4,12 @@ import 'package:provider/provider.dart';
 import 'providers/app_provider.dart';
 import 'screens/kid_home_screen.dart';
 import 'screens/parent_dashboard_screen.dart';
+import 'services/crash_reporter.dart';
 import 'utils/constants.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  CrashReporter.install();
 
   // Enforce system UI overlay style matching YouTube Dark
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
@@ -61,11 +63,7 @@ class _KidsTubeAppState extends State<KidsTubeApp> with WidgetsBindingObserver {
     if (state != AppLifecycleState.resumed) return;
     final provider = Provider.of<AppProvider>(context, listen: false);
     if (provider.isLoading) return;
-    if (provider.isParentRemoteMode) {
-      provider.refreshParentOverview();
-    } else if (provider.isDevicePaired) {
-      provider.syncFromCloud();
-    }
+    provider.onAppResumed();
   }
 
   @override

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/app_provider.dart';
+import '../services/parent_pin_service.dart';
+import 'parent_gate_dialog.dart';
 import '../utils/constants.dart';
 
 import 'parent_dashboard_screen.dart';
@@ -65,6 +67,11 @@ class _ParentSecurityScreenState extends State<ParentSecurityScreen> {
       return;
     }
 
+    if (newPin == ParentPinService.defaultPin) {
+      _showMessage('1234 is the default PIN. Please choose another one.', isError: true);
+      return;
+    }
+
     if (newPin != confirm) {
       _showMessage('New PIN and confirmation do not match.', isError: true);
       return;
@@ -72,12 +79,12 @@ class _ParentSecurityScreenState extends State<ParentSecurityScreen> {
 
     setState(() => _isSaving = true);
     final provider = Provider.of<AppProvider>(context, listen: false);
-    final success = await provider.changeParentPin(currentPin: current, newPin: newPin);
+    final result = await provider.changeParentPin(currentPin: current, newPin: newPin);
+    final locked = await provider.pinLockRemaining();
+    if (!mounted) return;
     setState(() => _isSaving = false);
 
-    if (!mounted) return;
-
-    if (success) {
+    if (result == PinCheck.ok) {
       _currentPinController.clear();
       _newPinController.clear();
       _confirmPinController.clear();
@@ -97,7 +104,12 @@ class _ParentSecurityScreenState extends State<ParentSecurityScreen> {
         }
       }
     } else {
-      _showMessage('Incorrect current PIN. Please try again.', isError: true);
+      _showMessage(
+        result == PinCheck.locked
+            ? ParentGateDialog.lockMessage(locked)
+            : 'Incorrect current PIN. Please try again.',
+        isError: true,
+      );
     }
   }
 
@@ -418,9 +430,9 @@ class _ParentSecurityScreenState extends State<ParentSecurityScreen> {
                   ),
                   SizedBox(height: 8),
                   Text(
-                    '• PIN is salted with 16 random cryptographic bytes and hashed with SHA-256.\n'
-                    '• Plaintext PINs are never stored on disk or sent across the network.\n'
-                    '• The Parent Gate challenge prevents accidental app exits or unapproved video browsing.',
+                    '• After 5 wrong tries the PIN is locked for a while, longer each time.\n'
+                    '• The PIN is stored scrambled on this device and never sent anywhere.\n'
+                    '• Forgot it on a paired kid device? Reset it from the parent phone.',
                     style: TextStyle(color: KidColors.textMuted, fontSize: 12, height: 1.45),
                   ),
                 ],

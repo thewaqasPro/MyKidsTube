@@ -8,6 +8,8 @@ import { getDrizzle } from '../db';
 import * as schema from '../db/schema';
 import { getEnv } from './env';
 import { ensureFamilyForUser } from './familyContext';
+import { deleteFamilyOfUser } from './deleteFamily';
+import { isEmailConfigured, sendPasswordResetEmail } from './email';
 
 let devEphemeralSecret: string | null = null;
 
@@ -56,8 +58,17 @@ export function getAuth(env: any, request?: Request) {
       enabled: true,
       disableSignUp: false,
       autoSignIn: true,
+      revokeSessionsOnPasswordReset: true,
+      ...(isEmailConfigured(env) && {
+        sendResetPassword: ({ user, url }: { user: { email: string }; url: string }) =>
+          sendPasswordResetEmail(env, user.email, url),
+      }),
     },
     user: {
+      deleteUser: {
+        enabled: true,
+        beforeDelete: (user) => deleteFamilyOfUser(env.DB, user.id),
+      },
       additionalFields: {
         role: {
           type: 'string',
@@ -67,6 +78,8 @@ export function getAuth(env: any, request?: Request) {
         pinHash: {
           type: 'string',
           required: false,
+          input: false,
+          returned: false,
         },
       },
     },

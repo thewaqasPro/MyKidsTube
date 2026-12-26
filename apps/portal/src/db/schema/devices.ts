@@ -13,11 +13,19 @@ export const devices = sqliteTable('devices', {
   expiresAt: text('expires_at'),
   used: integer('used').default(0),
   rawTokenPending: text('raw_token_pending'),
+  lastSeenAt: text('last_seen_at'),
+  appVersion: text('app_version'),
 });
 
 export const adminSettings = sqliteTable('admin_settings', {
   key: text('key').primaryKey(),
   value: text('value'),
+});
+
+export const rateLimits = sqliteTable('rate_limits', {
+  key: text('key').primaryKey(),
+  count: integer('count').notNull(),
+  resetAt: integer('reset_at').notNull(),
 });
 
 export const parentSessions = sqliteTable(

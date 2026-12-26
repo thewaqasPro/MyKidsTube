@@ -10,6 +10,7 @@ import 'package:safe_tube/screens/parent_dashboard_screen.dart';
 import 'package:safe_tube/screens/parent_gate_dialog.dart';
 import 'package:safe_tube/services/database_service.dart';
 import 'package:safe_tube/services/download_service.dart';
+import 'package:safe_tube/services/screen_time_service.dart';
 import 'package:safe_tube/services/vps_api_service.dart';
 
 class InMemoryDatabaseService extends Fake implements DatabaseService {
@@ -95,8 +96,7 @@ void main() {
 
       final provider = AppProvider(db: db, api: FakeVpsApiService(), downloader: FakeDownloadService());
       expect(provider.autoplayEnabled, isTrue);
-      expect(provider.autoplaySessionLimitMinutes, equals(60));
-      expect(provider.limitFiredThisSession, isFalse);
+      expect(provider.dailyLimitMinutes, equals(60));
     });
 
     test('Updating autoplay settings persists to DatabaseService and notifies listeners', () async {
@@ -113,77 +113,67 @@ void main() {
       expect(notifyCount, greaterThan(0));
 
       // Change session limit to 30 min
-      await provider.setAutoplaySessionLimitMinutes(30);
-      expect(provider.autoplaySessionLimitMinutes, equals(30));
+      await provider.setDailyLimitMinutes(30);
+      expect(provider.dailyLimitMinutes, equals(30));
       expect(await db.getAutoplaySessionLimitMinutes(), equals(30));
 
       // Setting unlimited (0 min)
-      await provider.setAutoplaySessionLimitMinutes(0);
-      expect(provider.autoplaySessionLimitMinutes, equals(0));
+      await provider.setDailyLimitMinutes(0);
+      expect(provider.dailyLimitMinutes, equals(0));
       expect(await db.getAutoplaySessionLimitMinutes(), equals(0));
     });
 
-    test('Session limit calculation: triggers only when limit reached and fires once per session', () async {
-      final db = InMemoryDatabaseService();
-      final provider = AppProvider(db: db, api: FakeVpsApiService(), downloader: FakeDownloadService());
-      await provider.setAutoplaySessionLimitMinutes(60);
-
-      // Session just started: elapsed is 0 minutes
-      expect(provider.isAutoplaySessionLimitReached, isFalse);
-
-      // Advance time by 45 minutes: not reached yet
-      provider.setSessionStartTimeForTesting(DateTime.now().subtract(const Duration(minutes: 45)));
-      expect(provider.isAutoplaySessionLimitReached, isFalse);
-
-      // Advance time by 61 minutes: reached!
-      provider.setSessionStartTimeForTesting(DateTime.now().subtract(const Duration(minutes: 61)));
-      expect(provider.isAutoplaySessionLimitReached, isTrue);
-
-      // Limit fires once per session
-      provider.markAutoplaySessionLimitFired();
-      expect(provider.limitFiredThisSession, isTrue);
-      expect(provider.isAutoplaySessionLimitReached, isFalse); // Does not fire again!
-
-      // Parent extends/resets session: limit resets
-      provider.extendOrResetAutoplaySession();
-      expect(provider.limitFiredThisSession, isFalse);
-      expect(provider.isAutoplaySessionLimitReached, isFalse);
-    });
-
-    test('Unlimited session (0 min) never triggers limit', () async {
-      final db = InMemoryDatabaseService();
-      final provider = AppProvider(db: db, api: FakeVpsApiService(), downloader: FakeDownloadService());
-      await provider.setAutoplaySessionLimitMinutes(0);
-
-      // Even if 300 minutes passed
-      provider.setSessionStartTimeForTesting(DateTime.now().subtract(const Duration(minutes: 300)));
-      expect(provider.isAutoplaySessionLimitReached, isFalse);
-    });
-
-    test('Autoplay off disables limit trigger and auto-advance', () async {
+    test('Daily limit counts played seconds, also with autoplay off, and can be extended', () async {
       final db = InMemoryDatabaseService();
       final provider = AppProvider(db: db, api: FakeVpsApiService(), downloader: FakeDownloadService());
       await provider.setAutoplayEnabled(false);
-      await provider.setAutoplaySessionLimitMinutes(15);
+      await provider.setDailyLimitMinutes(15);
 
-      // 60 minutes elapsed, but autoplay is off
-      provider.setSessionStartTimeForTesting(DateTime.now().subtract(const Duration(minutes: 60)));
-      expect(provider.isAutoplaySessionLimitReached, isFalse);
+      for (var i = 0; i < 14 * 60; i++) {
+        provider.recordPlaybackSecond();
+      }
+      expect(provider.watchBlock, isNull);
+      expect(provider.isLastMinute, isTrue);
+      for (var i = 0; i < 60; i++) {
+        provider.recordPlaybackSecond();
+      }
+      expect(provider.watchBlock, WatchBlock.dailyLimit);
+
+      await provider.allowMoreTime(const Duration(minutes: 15));
+      expect(provider.watchBlock, isNull);
+      expect(provider.screenTime.secondsLeft, 15 * 60);
     });
 
-    test('Profile switch resets session timer and fired state', () async {
-      final db = InMemoryDatabaseService();
-      final provider = AppProvider(db: db, api: FakeVpsApiService(), downloader: FakeDownloadService());
-      provider.markAutoplaySessionLimitFired();
-      expect(provider.limitFiredThisSession, isTrue);
+    test('Unlimited never blocks', () async {
+      final provider =
+          AppProvider(db: InMemoryDatabaseService(), api: FakeVpsApiService(), downloader: FakeDownloadService());
+      await provider.setDailyLimitMinutes(0);
+      for (var i = 0; i < 20000; i++) {
+        provider.recordPlaybackSecond();
+      }
+      expect(provider.watchBlock, isNull);
+    });
+
+    test('Each child has their own counter', () async {
+      final provider =
+          AppProvider(db: InMemoryDatabaseService(), api: FakeVpsApiService(), downloader: FakeDownloadService());
+      await provider.setDailyLimitMinutes(1);
+      await provider.switchProfile(ChildProfile(id: 'kid-1', name: 'Ali', avatarIcon: 'fox'));
+      for (var i = 0; i < 60; i++) {
+        provider.recordPlaybackSecond();
+      }
+      expect(provider.watchBlock, WatchBlock.dailyLimit);
 
       await provider.switchProfile(ChildProfile(id: 'kid-2', name: 'Sara', avatarIcon: 'fox'));
-      expect(provider.limitFiredThisSession, isFalse);
+      expect(provider.watchBlock, isNull);
+      // Switching back does not give a fresh limit
+      await provider.switchProfile(ChildProfile(id: 'kid-1', name: 'Ali', avatarIcon: 'fox'));
+      expect(provider.watchBlock, WatchBlock.dailyLimit);
     });
   });
 
   group('Prompt F5 — Parent Dashboard UI & Settings Controls', () {
-    testWidgets('ParentDashboardScreen displays Autoplay Next Video and Session Watch Limit controls', (tester) async {
+    testWidgets('ParentDashboardScreen displays Autoplay Next Video and Daily Watch Limit controls', (tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.resetPhysicalSize());
@@ -209,9 +199,9 @@ void main() {
       // Verify section heading and plain labels
       expect(find.text('Autoplay & Viewing Limits'), findsOneWidget);
       expect(find.text('Autoplay Next Video'), findsOneWidget);
-      expect(find.text('Session Watch Limit'), findsOneWidget);
+      expect(find.text('Daily Watch Limit'), findsOneWidget);
       expect(find.text('Automatically play the next video when playback ends'), findsOneWidget);
-      expect(find.text('Stop playback when session limit is reached'), findsOneWidget);
+      expect(find.text('Videos stop when the daily limit is used up'), findsOneWidget);
 
       // Toggle switch to off
       final switchFinder = find.widgetWithText(SwitchListTile, 'Autoplay Next Video');

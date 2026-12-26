@@ -2,7 +2,7 @@ import type { APIRoute } from 'astro';
 import { extractYoutubeId, isValidYoutubeHost, fetchYoutubeOembed, upsertVideo } from '../../../lib/db';
 import { getR2Bucket } from '../../../lib/r2';
 import { getCorsHeaders, handleOptions } from '../../../lib/cors';
-import { resolveMediaBaseUrl } from '../../../lib/constants';
+import { buildStreamUrl, resolveMediaBaseUrl } from '../../../lib/constants';
 import { getEnv } from '../../../lib/env';
 import { bumpFamilySyncVersion, resolveParentContext } from '../../../lib/familyContext';
 
@@ -110,7 +110,7 @@ export const POST: APIRoute = async (context) => {
           title: meta.title,
           category_id: finalCategory,
           status: 'pending_download',
-          stream_url: `${mediaBase}/videos/${youtubeId}.mp4`,
+          stream_url: buildStreamUrl(mediaBase, `${youtubeId}.mp4`),
           thumbnail_url: `${origin}/api/assets/thumbs/${youtubeId}.webp`,
           channel_name: meta.channel_name,
         },

@@ -3,7 +3,9 @@ import '../styles/global.css';
 import { LoginPage } from '../components/LoginPage';
 
 const url = new URL(Astro.request.url);
-const redirect = url.searchParams.get('redirect') || '/studio';
+// Only paths on this site, never another address
+const requested = url.searchParams.get('redirect') || '';
+const redirect = /^\/(?![/\\])/.test(requested) ? requested : '/studio';
 ---
 
 <!doctype html>

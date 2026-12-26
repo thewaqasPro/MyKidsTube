@@ -158,7 +158,8 @@ class AppUpdateService {
         final packageInfo = await PackageInfo.fromPlatform();
         currentVersion = packageInfo.version;
       } catch (_) {
-        currentVersion = '1.4.0';
+        // Unknown version: never nag about an update that may already be installed
+        return AppUpdateInfo.upToDate(currentVersion: 'unknown');
       }
     }
 

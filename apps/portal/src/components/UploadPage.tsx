@@ -6,7 +6,6 @@ import { StudioSidebar } from './StudioSidebar';
 import type { ExtractedPlaylist, ExtractedVideo, SubmitResult } from '@/features/upload/types';
 import { UploadPlaylistCard } from '@/features/upload/components/UploadPlaylistCard';
 import { UploadBulkUrlsCard } from '@/features/upload/components/UploadBulkUrlsCard';
-import { UploadBatchHelperCard } from '@/features/upload/components/UploadBatchHelperCard';
 
 interface UploadPageProps {
   categories: Category[];
@@ -174,21 +173,6 @@ export const UploadPage: React.FC<UploadPageProps> = ({
     }
   };
 
-  const handleCopyLinks = async () => {
-    try {
-      const res = await fetch('/api/queue/pending?format=txt');
-      const text = await res.text();
-      await navigator.clipboard.writeText(text);
-      alert('Copied all pending links to clipboard! Paste them into your desktop downloader.');
-    } catch {
-      alert('Failed to copy links');
-    }
-  };
-
-  const handleDownloadTxt = () => {
-    window.location.href = '/api/queue/pending?format=txt';
-  };
-
   const toggleProfile = (id: string) => {
     if (selectedProfiles.includes(id)) {
       setSelectedProfiles(selectedProfiles.filter((p) => p !== id));
@@ -303,11 +287,6 @@ export const UploadPage: React.FC<UploadPageProps> = ({
             )}
           </section>
 
-          {/* Step 2: HandBrake Export & Helper */}
-          <UploadBatchHelperCard
-            handleDownloadTxt={handleDownloadTxt}
-            handleCopyLinks={handleCopyLinks}
-          />
         </main>
       </div>
     </div>

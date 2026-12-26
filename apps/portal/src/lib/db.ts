@@ -3,7 +3,6 @@
  * Delegates to Drizzle ORM domain repositories while supporting family-scoped multi-tenancy.
  */
 import type { Video, Category, ChildProfile } from '../types/video';
-import { API_BASE } from './constants';
 import { getEnv } from './env';
 import { getDrizzleDb } from '../db';
 import * as schema from '../db/schema';
@@ -54,48 +53,15 @@ export async function getDbData(
         name: p.name,
         avatar_icon: p.avatarIcon || 'kid',
         age_bracket: p.ageBracket || 'all',
+        daily_limit_minutes: p.dailyLimitMinutes,
+        bedtime_start: p.bedtimeStart,
+        bedtime_end: p.bedtimeEnd,
+        remote_paused: Boolean(p.remotePaused),
       }));
 
-      // If scoped to a non-default family, always return D1 directly (never leak default_family VPS fallback)
-      if (videos.length > 0 || familyId !== 'default_family') {
-        return {
-          source: 'cloudflare-d1',
-          videos,
-          categories,
-          profiles,
-        };
-      }
+      return { source: 'cloudflare-d1', videos, categories, profiles };
     } catch (e) {
       console.error('Drizzle getDbData query error:', e);
-    }
-  }
-
-  // Fallback to VPS backend API ONLY for default_family when local D1 is unpopulated
-  if (familyId === 'default_family') {
-    try {
-      const catalogUrl = `${API_BASE}/api/v1/catalog${profileId ? `?profile_id=${encodeURIComponent(profileId)}` : ''}`;
-      const [catRes, profRes] = await Promise.all([
-        fetch(catalogUrl),
-        fetch(`${API_BASE}/api/v1/profiles`).catch(() => null),
-      ]);
-
-      let videos: Video[] = [];
-      let categories: Category[] = [];
-      let profiles: ChildProfile[] = [];
-
-      if (catRes.ok) {
-        const catData = (await catRes.json()) as any;
-        videos = catData.all_videos || [];
-        categories = catData.sections?.map((s: any) => s.category) || [];
-      }
-
-      if (profRes && profRes.ok) {
-        profiles = (await profRes.json()) as ChildProfile[];
-      }
-
-      return { source: 'backend-api', videos, categories, profiles };
-    } catch (e) {
-      console.error('Fallback fetch error:', e);
     }
   }
 

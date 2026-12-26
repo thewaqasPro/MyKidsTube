@@ -3,6 +3,17 @@ import { recordWatchMetric } from '../../../lib/db';
 import { getCorsHeaders, handleOptions } from '../../../lib/cors';
 import { resolveSyncContext } from '../../../lib/familyContext';
 
+const MAX_BATCH = 500;
+
+const clampSeconds = (value: unknown) => Math.max(0, Math.min(86400, Math.floor(Number(value) || 0)));
+
+/** Device clocks can be wrong or missing; an unusable time becomes "now" instead of failing the batch. */
+function toIsoTime(value: unknown): string {
+  const time = new Date(typeof value === 'number' || typeof value === 'string' ? value : Date.now());
+  const ms = time.getTime();
+  return (Number.isNaN(ms) || ms > Date.now() + 86_400_000 ? new Date() : time).toISOString();
+}
+
 export const OPTIONS: APIRoute = async ({ request }) => {
   return handleOptions(request, ['POST', 'OPTIONS']);
 };
@@ -40,6 +51,13 @@ export const POST: APIRoute = async (context) => {
       if (body.events.length === 0) {
         return new Response(JSON.stringify({ success: true, synced_count: 0, synced_ids: [] }), {
           status: 200,
+          headers: { 'Content-Type': 'application/json', ...corsHeaders },
+        });
+      }
+
+      if (body.events.length > MAX_BATCH) {
+        return new Response(JSON.stringify({ error: 'bad_request', message: `At most ${MAX_BATCH} events per batch` }), {
+          status: 400,
           headers: { 'Content-Type': 'application/json', ...corsHeaders },
         });
       }
@@ -84,43 +102,38 @@ export const POST: APIRoute = async (context) => {
         }
       }
 
-      const statements: any[] = [];
+      // Older devices send profile ids that only exist on the phone; those count for the paired child
+      const profileRows = await db.prepare('SELECT id FROM child_profiles WHERE family_id = ?').bind(ctx.familyId).all();
+      const familyProfiles = new Set((profileRows.results || []).map((r: any) => String(r.id)));
+      const fallbackProfile = isDevice ? ctx.profileId : 'kids_all';
+
       const syncedIds: string[] = [];
+      const pending: { id?: string; statements: any[] }[] = [];
       let skippedCount = 0;
 
       for (const ev of body.events) {
         const rawVId = String(ev.video_id).trim();
+        const secs = clampSeconds(ev.seconds_watched);
 
         // Videos no longer in the catalog are never recorded, but they are acknowledged:
         // rejecting the batch would make the device resend it forever and block newer events.
-        if (!validIdSet.has(rawVId)) {
+        if (!validIdSet.has(rawVId) || secs <= 0) {
+          if (!validIdSet.has(rawVId)) skippedCount++;
           if (ev.id) syncedIds.push(ev.id);
-          skippedCount++;
           continue;
         }
         const vId = ytToRowId.get(rawVId) || rawVId;
-        const dId = isDevice ? ctx.deviceId : ev.device_id || 'kids_tablet';
-        const pId = ev.profile_id || (isDevice ? ctx.profileId : 'kids_all');
+        const dId = isDevice ? ctx.deviceId : String(ev.device_id || 'kids_tablet');
+        const pId = familyProfiles.has(String(ev.profile_id)) ? String(ev.profile_id) : fallbackProfile;
+        const duration = clampSeconds(ev.video_duration);
+        const completionRate = duration > 0 ? Math.min(1, Number((secs / duration).toFixed(3))) : 0;
+        const isCompleted = ev.is_completed || (duration > 0 && secs >= 0.75 * duration) ? 1 : 0;
+        const isSkipped = ev.is_skipped || secs < 10 ? 1 : 0;
+        const eventAt = toIsoTime(ev.watched_at);
+        // Scoped to the device, so two phones can't produce the same event id
+        const eventId = ev.id ? `${dId}:${ev.id}` : 'ev_' + crypto.randomUUID();
 
-        const secs = Math.max(0, Math.min(86400, Math.floor(Number(ev.seconds_watched) || 0)));
-        if (secs <= 0) {
-          if (ev.id) syncedIds.push(ev.id);
-          continue;
-        }
-
-        const duration = Math.max(0, Math.min(86400, Math.floor(Number(ev.video_duration) || 0)));
-        const completionRate = duration > 0 ? Math.max(0.0, Math.min(1.0, Number((secs / duration).toFixed(3)))) : 0.0;
-        const isCompleted = ev.is_completed ? 1 : duration > 0 && secs >= 0.75 * duration ? 1 : 0;
-        const isSkipped = ev.is_skipped ? 1 : secs < 10 ? 1 : 0;
-
-        const eventId = ev.id || 'ev_' + crypto.randomUUID();
-        const eventAt = ev.watched_at
-          ? typeof ev.watched_at === 'number'
-            ? new Date(ev.watched_at).toISOString()
-            : String(ev.watched_at)
-          : new Date().toISOString();
-
-        statements.push(
+        const statements = [
           db
             .prepare(
               `INSERT OR IGNORE INTO watch_events (
@@ -128,34 +141,54 @@ export const POST: APIRoute = async (context) => {
                 video_duration, completion_rate, is_completed, is_skipped, event_at
               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
             )
-            .bind(eventId, ctx.familyId, vId, dId, pId, secs, duration, completionRate, isCompleted, isSkipped, eventAt)
-        );
-        statements.push(
-          db
-            .prepare('UPDATE videos SET views = COALESCE(views, 0) + 1, watch_seconds = COALESCE(watch_seconds, 0) + ? WHERE id = ? AND family_id = ?')
-            .bind(secs, vId, ctx.familyId)
-        );
-        statements.push(
+            .bind(eventId, ctx.familyId, vId, dId, pId, secs, duration, completionRate, isCompleted, isSkipped, eventAt),
+          // changes() is 0 when the event above was already stored, so a resend never counts twice
           db
             .prepare(
-              `INSERT OR REPLACE INTO device_profile_links (device_id, profile_id, is_active, last_switched_at)
-               VALUES (?, ?, 1, ?)`
+              `UPDATE videos SET views = COALESCE(views, 0) + 1, watch_seconds = COALESCE(watch_seconds, 0) + ?
+               WHERE id = ? AND family_id = ? AND changes() > 0`
             )
-            .bind(dId, pId, eventAt)
-        );
-        if (ev.id) syncedIds.push(ev.id);
+            .bind(secs, vId, ctx.familyId),
+        ];
+        if (isDevice && familyProfiles.has(pId)) {
+          statements.push(
+            db
+              .prepare(
+                `INSERT OR REPLACE INTO device_profile_links (device_id, profile_id, is_active, last_switched_at)
+                 VALUES (?, ?, 1, ?)`
+              )
+              .bind(dId, pId, eventAt)
+          );
+        }
+        pending.push({ id: ev.id, statements });
       }
 
-      for (let i = 0; i < statements.length; i += 80) {
-        await db.batch(statements.slice(i, i + 80)).catch((err: any) => {
+      // Each batch is one transaction. Only what was really saved is acknowledged; the device resends the rest.
+      let failed = false;
+      for (let i = 0; i < pending.length; i += 25) {
+        const chunk = pending.slice(i, i + 25);
+        try {
+          await db.batch(chunk.flatMap((p) => p.statements));
+          for (const p of chunk) if (p.id) syncedIds.push(p.id);
+        } catch (err) {
+          failed = true;
           console.error('Batch watch sync error:', err);
-        });
+        }
       }
 
-      return new Response(JSON.stringify({ success: true, synced_count: syncedIds.length, synced_ids: syncedIds, skipped_count: skippedCount }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json', ...corsHeaders },
-      });
+      const nothingSaved = failed && syncedIds.length === 0;
+      return new Response(
+        JSON.stringify({
+          success: !nothingSaved,
+          synced_count: syncedIds.length,
+          synced_ids: syncedIds,
+          skipped_count: skippedCount,
+        }),
+        {
+          status: nothingSaved ? 503 : 200,
+          headers: { 'Content-Type': 'application/json', ...corsHeaders },
+        }
+      );
     }
 
     // 3. Single event flow

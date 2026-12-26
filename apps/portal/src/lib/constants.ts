@@ -1,21 +1,22 @@
-export const API_BASE = "https://kidsapi.waqas.pro";
-export const MEDIA_BASE = "https://kidsapi.waqas.pro/media";
-export const EDGE_BASE = "https://mykidstube.kidstube.workers.dev";
+/** Where self-hosted MP4 files live. Empty (the default) means YouTube playback only. */
+export const MEDIA_BASE: string = ((import.meta as any).env?.PUBLIC_MEDIA_BASE_URL ?? '').replace(/\/+$/, '');
 
+const fromEnv = (env: any, name: string): string =>
+  String(env?.[name] || (typeof process !== 'undefined' ? process.env?.[name] : '') || '').replace(/\/+$/, '');
+
+/** Address of the optional self-hosted media server, or '' when none is configured. */
 export function resolveVpsApiUrl(env?: any): string {
-  const raw =
-    env?.VPS_API_URL ||
-    (typeof process !== 'undefined' ? process.env?.VPS_API_URL : undefined) ||
-    API_BASE;
-  return String(raw).replace(/\/+$/, '');
+  return fromEnv(env, 'VPS_API_URL');
 }
 
 export function resolveMediaBaseUrl(env?: any): string {
-  const raw =
-    env?.MEDIA_BASE_URL ||
-    (typeof process !== 'undefined' ? process.env?.MEDIA_BASE_URL : undefined) ||
-    `${resolveVpsApiUrl(env)}/media`;
-  return String(raw).replace(/\/+$/, '');
+  const vps = resolveVpsApiUrl(env);
+  return fromEnv(env, 'MEDIA_BASE_URL') || (vps ? `${vps}/media` : '');
+}
+
+/** Empty when there is no media server, which tells clients to play from YouTube right away. */
+export function buildStreamUrl(mediaBase: string, videoFile: string): string {
+  return mediaBase ? `${mediaBase}/videos/${videoFile}` : '';
 }
 
 export function getThumbnailUrl(video: { id?: string; thumbnail_file?: string; thumbnail_url?: string; youtube_id?: string }): string {
@@ -32,7 +33,7 @@ export function getStreamUrl(video: { video_file?: string; stream_url?: string }
   if (video.stream_url) return video.stream_url;
   if (!video.video_file) return "";
   if (video.video_file.startsWith("http")) return video.video_file;
-  return `${MEDIA_BASE}/videos/${video.video_file}`;
+  return buildStreamUrl(MEDIA_BASE, video.video_file);
 }
 
 export function getChannelIconUrl(video: { channel_icon?: string; channel_icon_url?: string }): string | null {
@@ -51,8 +52,8 @@ export function getYoutubeEmbedUrl(youtubeId: string, autoplay: boolean = true):
   return `https://www.youtube-nocookie.com/embed/${youtubeId}?autoplay=${autoplay ? 1 : 0}&modestbranding=1&rel=0&iv_load_policy=3&playsinline=1&disablekb=1`;
 }
 
-export function isSelfHosted(video: { status?: string; file_verified?: number; video_file?: string }): boolean {
-  return video.status === 'ready' && Boolean(video.file_verified) && Boolean(video.video_file);
+export function isSelfHosted(video: { status?: string; file_verified?: number; video_file?: string; stream_url?: string }): boolean {
+  return Boolean(getStreamUrl(video)) && video.status === 'ready' && Boolean(video.file_verified) && Boolean(video.video_file);
 }
 
 export function isVideoShort(video?: { id?: string; duration?: number; category_id?: string; source_url?: string } | null): boolean {

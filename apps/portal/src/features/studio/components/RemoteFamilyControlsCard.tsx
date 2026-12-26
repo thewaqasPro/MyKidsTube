@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Sliders, PauseCircle, PlayCircle, UserPlus, Trash2, Save, CheckCircle } from 'lucide-react';
+import { Sliders, PauseCircle, PlayCircle, UserPlus, CheckCircle, AlertCircle } from 'lucide-react';
+import { BedtimeFields } from './BedtimeFields';
+import { ChildRulesRow, LIMIT_OPTIONS } from './ChildRulesRow';
 
 interface RemoteSettingsState {
   daily_limit_minutes: number;
@@ -11,6 +13,8 @@ interface RemoteSettingsState {
   remote_lock_message: string;
   multi_profiles_enabled: boolean;
   player_sidebar_enabled: boolean;
+  bedtime_start: string | null;
+  bedtime_end: string | null;
 }
 
 export const RemoteFamilyControlsCard: React.FC = () => {
@@ -24,12 +28,15 @@ export const RemoteFamilyControlsCard: React.FC = () => {
     remote_lock_message: '',
     multi_profiles_enabled: false,
     player_sidebar_enabled: false,
+    bedtime_start: null,
+    bedtime_end: null,
   });
   const [profiles, setProfiles] = useState<any[]>([]);
   const [newProfileName, setNewProfileName] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
 
   const loadData = async () => {
     setLoading(true);
@@ -57,11 +64,30 @@ export const RemoteFamilyControlsCard: React.FC = () => {
     loadData();
   }, []);
 
-  const saveSettings = async (patch: Partial<RemoteSettingsState>) => {
-    const next = { ...settings, ...patch };
-    setSettings(next);
+  const saveChildRules = async (id: string, rules: Record<string, unknown>) => {
+    setSaving(true);
+    setFailure(null);
+    try {
+      const res = await fetch('/api/v1/parent/profiles', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, ...rules }),
+      });
+      if (!res.ok) throw new Error();
+      setProfiles((prev) => prev.map((p) => (p.id === id ? { ...p, ...rules } : p)));
+    } catch {
+      setFailure('Not saved. Check your connection and try again.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const saveSettings = async (patch: Partial<RemoteSettingsState> & { reset_device_pins?: boolean }) => {
+    const previous = settings;
+    setSettings({ ...settings, ...patch });
     setSaving(true);
     setNotice(null);
+    setFailure(null);
     try {
       const res = await fetch('/api/v1/parent/settings', {
         method: 'PUT',
@@ -71,9 +97,14 @@ export const RemoteFamilyControlsCard: React.FC = () => {
       if (res.ok) {
         const data = (await res.json()) as any;
         if (data.settings) setSettings(data.settings);
-        setNotice('Synced to paired kid devices!');
+        setNotice(patch.reset_device_pins ? 'App PINs will be reset on kid devices' : 'Saved');
         setTimeout(() => setNotice(null), 3000);
+      } else {
+        throw new Error();
       }
+    } catch {
+      setSettings(previous);
+      setFailure('Not saved. Check your connection and try again.');
     } finally {
       setSaving(false);
     }
@@ -130,6 +161,12 @@ export const RemoteFamilyControlsCard: React.FC = () => {
             </p>
           </div>
         </div>
+        {failure && (
+          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 text-xs font-semibold">
+            <AlertCircle className="w-3.5 h-3.5" />
+            <span>{failure}</span>
+          </div>
+        )}
         {notice && (
           <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-semibold">
             <CheckCircle className="w-3.5 h-3.5" />
@@ -174,8 +211,8 @@ export const RemoteFamilyControlsCard: React.FC = () => {
           {/* Daily Screen Time Limit */}
           <div className="p-4 rounded-xl bg-canvas-deep border border-border flex items-center justify-between gap-3">
             <div>
-              <div className="text-sm font-bold text-white">Daily Session Limit</div>
-              <p className="text-xs text-text-muted mt-0.5">Maximum viewing time per session.</p>
+              <div className="text-sm font-bold text-white">Daily Screen Time</div>
+              <p className="text-xs text-text-muted mt-0.5">Total watching time per child, per day.</p>
             </div>
             <select
               value={settings.daily_limit_minutes}
@@ -183,12 +220,69 @@ export const RemoteFamilyControlsCard: React.FC = () => {
               onChange={(e) => saveSettings({ daily_limit_minutes: Number(e.target.value) })}
               className="bg-surface border border-border rounded-xl px-3 py-2 text-xs text-white font-semibold"
             >
-              {[0, 15, 30, 45, 60, 90, 120].map((m) => (
+              {(LIMIT_OPTIONS.includes(settings.daily_limit_minutes)
+                ? LIMIT_OPTIONS
+                : [...LIMIT_OPTIONS, settings.daily_limit_minutes]
+              ).map((m) => (
                 <option key={m} value={m}>
                   {m === 0 ? 'Unlimited' : `${m} min`}
                 </option>
               ))}
             </select>
+          </div>
+
+          {/* Bedtime */}
+          <div className="p-4 rounded-xl bg-canvas-deep border border-border flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="text-sm font-bold text-white">Bedtime</div>
+              <p className="text-xs text-text-muted mt-0.5">No videos between these times.</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {settings.bedtime_start && (
+                <BedtimeFields
+                  start={settings.bedtime_start}
+                  end={settings.bedtime_end}
+                  disabled={saving}
+                  onSave={(start, end) => saveSettings({ bedtime_start: start, bedtime_end: end })}
+                />
+              )}
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() =>
+                  saveSettings(
+                    settings.bedtime_start
+                      ? { bedtime_start: null, bedtime_end: null }
+                      : { bedtime_start: '20:00', bedtime_end: '07:00' }
+                  )
+                }
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                  settings.bedtime_start
+                    ? 'bg-sky/20 text-sky border border-sky/40'
+                    : 'bg-surface text-text-muted border border-border'
+                }`}
+              >
+                {settings.bedtime_start ? 'On' : 'Off'}
+              </button>
+            </div>
+          </div>
+
+          {/* Forgotten app PIN */}
+          <div className="p-4 rounded-xl bg-canvas-deep border border-border flex items-center justify-between gap-3">
+            <div>
+              <div className="text-sm font-bold text-white">Forgot the PIN on a kid device?</div>
+              <p className="text-xs text-text-muted mt-0.5">Removes the app PIN on every paired kid device.</p>
+            </div>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => {
+                if (window.confirm('Remove the app PIN on all paired kid devices?')) saveSettings({ reset_device_pins: true });
+              }}
+              className="px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer bg-surface text-white border border-border"
+            >
+              Reset PINs
+            </button>
           </div>
 
           {/* Intro Skip Controls */}
@@ -283,24 +377,15 @@ export const RemoteFamilyControlsCard: React.FC = () => {
       {settings.multi_profiles_enabled && (
         <div className="pt-2 border-t border-border space-y-3">
           <div className="text-xs font-bold text-text-secondary uppercase tracking-wider">Child Profiles</div>
-          <div className="flex flex-wrap gap-2">
+          <div className="space-y-2">
             {profiles.map((p) => (
-              <div
+              <ChildRulesRow
                 key={p.id}
-                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-canvas-deep border border-border text-xs text-white font-semibold"
-              >
-                <span>{p.name}</span>
-                {profiles.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteProfile(p.id)}
-                    className="text-text-muted hover:text-red-400 cursor-pointer"
-                    title="Delete profile"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
+                profile={p}
+                disabled={saving}
+                onSave={(rules) => saveChildRules(p.id, rules)}
+                onDelete={profiles.length > 1 ? () => handleDeleteProfile(p.id) : undefined}
+              />
             ))}
           </div>
 

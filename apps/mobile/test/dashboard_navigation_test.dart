@@ -41,7 +41,7 @@ void main() {
     expect(find.text('PIN & Security Settings'), findsOneWidget);
     await tester.tap(find.text('Advanced & Self-Hosting'));
     await tester.pumpAndSettle();
-    expect(find.text('VPS Server Connection'), findsOneWidget);
+    expect(find.text('Server & Pairing'), findsOneWidget);
     expect(find.text('Device Storage & Media'), findsOneWidget);
   });
 

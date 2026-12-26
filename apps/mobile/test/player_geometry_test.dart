@@ -13,7 +13,6 @@ import 'package:safe_tube/services/database_service.dart';
 import 'package:safe_tube/services/download_service.dart';
 import 'package:safe_tube/services/vps_api_service.dart';
 import 'package:safe_tube/widgets/kid_embed_player.dart';
-import 'package:safe_tube/widgets/player_control_drawer.dart';
 import 'package:safe_tube/widgets/player_suggestion_drawer.dart';
 import 'package:safe_tube/widgets/touch_lock_overlay.dart';
 
@@ -315,7 +314,6 @@ void main() {
       await tester.pump();
 
       // Left control drawer is removed; right suggestion drawer is hidden by default
-      expect(find.byType(PlayerControlDrawer), findsNothing);
       expect(find.byType(PlayerSuggestionDrawer), findsNothing);
 
       // Enable Up Next Video Sidebar from settings
